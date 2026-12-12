@@ -154,8 +154,7 @@ the dashboard resets the balls when it does.
 
 Run `mise run dashboard --scenario auto-sweep`, pick **Auto: sweep and shoot**, drag the robot onto
 the start square the INIT telemetry names (`x -0.55, y -1.43, heading 270`), and press START. Nine
-seconds later the score reads `RED 20 (1 TIP)`. Five timed steps, no vision, no odometry;
-`SweepAndShootAutoTest` runs it headlessly on every commit.
+seconds later the score reads `RED 20 (1 TIP)`. Five timed steps, no vision, no odometry.
 
 - **It aims off the field drawing, not off a camera.** It starts on a known square facing a known
   direction, so the range is arithmetic before the robot moves. Same `ShotSolver`, different
