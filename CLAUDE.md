@@ -94,24 +94,7 @@ OpModes are discovered by annotation (`@TeleOp` / `@Autonomous`, optionally `@Di
 range, shoot. `LensMount` → `ShotSolver` → `LaunchGeometry` in `TeamCode/src/main`, all three
 plain-JVM testable. See `docs/adr/0006-a-cluster-detection-is-an-aim-point.md`.
 
-**To watch the whole game work at once**, run `mise run dashboard --scenario auto-sweep`, pick
-**Auto: sweep and shoot**, drag the robot onto the start square the INIT telemetry names
-(`x -0.55, y -1.43, heading 270`), and press START. Nine seconds later the score reads
-`RED 20 (1 TIP)`. `SweepAndShootAuto` is the routine to read first: five timed steps, no vision,
-no odometry, and `SweepAndShootAutoTest` runs it headlessly on every commit, as
-`AimedLauncherAcceptanceTest` does the vision loop's equivalent.
-
-- **An AUTO aims off the field drawing, not off a camera.** It starts on a known square facing a
-  known direction, so the range is arithmetic before the robot has moved and with no tag in view.
-  Same `ShotSolver`, different source of range — and the weakness is the obvious one: set the robot
-  down half a metre out and every ball lands on the tiles, cheerfully.
-- **It slides sideways rather than driving at the balls**, for the reason below: forward motion
-  ruins a shot and sideways motion costs a quarter of an opening. Two rows, because the mouth
-  reaches 24 cm and the bumper is at 20, so the band a ball can sit in without being shoved along
-  by the chassis is one ball wide.
-- **A routine that ends undoes its own work.** A dashboard session rebuilds the field when an
-  OpMode stops, so the last step of an AUTO worth watching is `while (opModeIsActive())` holding
-  still — which is also what a real one does while it waits for the buzzer.
+AUTO strategy, the AUTO OpModes and their tests are documented in `Auto.md`.
 
 - **A cluster detection is the aim point.** The SDK's cluster origin lands 1.42 in from the centre
   of the CELL opening its tags hang under — an eighth of the opening's height — identically for all
@@ -132,24 +115,6 @@ no odometry, and `SweepAndShootAutoTest` runs it headlessly on every commit, as
   covers the launcher's range, and sees it from both AUTO start squares at about 1.45 m. 45° is
   the design figure: when the bracket is measured, change `verity.json` and `LaunchGeometry`
   together (`LaunchGeometryTest` holds them equal).
-- **A camera can only confirm that a HIVE faces it.** All four of a HIVE's tags face the side its
-  raised CELL opens toward and swing round with a TIP; from the other side the plates are
-  edge-on. So "tipped away from me" is read as frames arriving with no raised cluster in them
-  (`RaisedCellWatch`), and a camera sending no frames is never read as a TIP. Anything blocking
-  the view reads as a TIP too.
-- **The `… Tip-Aware` AUTOs** (`TipAwareAuto`) read that through INIT, commit at START, shoot
-  from the side the raised CELL faces, and look again before every shot: turned away with 18 s
-  left, they drive round (7–8 s); with less, they park without shooting. Only a robot shooting
-  from the front collects, one trip per shot: GARDEN, shoot, then FLOWER, shoot, each only if it
-  and the park still fit. In practice the FLOWER trip never fits after the GARDEN one, and a trip
-  from the rear does not fit at all. The four `… Tip-Aware Preload` AUTOs (`Routine.PRELOAD_AND_PARK`)
-  shoot the pre-loads from the raised side and park; Right drives round first if it must, then
-  holds the shot until 15 s after START. The `…TipAwareTest` and `…TipAwarePreloadTest` classes
-  run them on `match-setup` and `tipped-match-setup`, with the simulated camera at 10 frames a
-  second (`TipAwareAutoRun`), because software-rendered frames at 30 starved the follower loop.
-- **Every shot is taken against the wall.** Paths back to a shot end an inch off it (`SHOOT`), and
-  the shot settles on `FRONT_WALL_SHOT` or `REAR_WALL_SHOT`, 0.4 in inside the wall, so the follower
-  holds the chassis pressed flat against it through the shot.
 - **Every flywheel is held by the hub's velocity PIDF** (`shootCommand.configure`, at INIT: the
   Pedro AUTOs, `iamyou`, `iamyouOneController`, `LauncherTeleOp`, `AimedLauncherTeleOp`,
   `TwoControllerBasicTeleOp`): `RUN_USING_ENCODER` plus `shootCommand.VELOCITY_PIDF` (P 15, F 11),
@@ -163,18 +128,6 @@ no odometry, and `SweepAndShootAutoTest` runs it headlessly on every commit, as
   `shootCommand.flywheelReady` before it feeds, so a dip mid-shot pauses the feed; reversing always runs.
   `shootCommand` gives up a shot whose flywheel never reaches the window rather than feed it, and
   `AutoTimeline` fails any AUTO that feeds outside it.
-- **Every Pedro AUTO keeps the same rules** (`AutoTimeline`, run on all twenty by the
-  `…AutoTimelineTest` and `…TipAware…Test` classes): pre-loads shot before any intake,
-  one collection per shot, no intake while shooting, settle on the spot before a shot, spin the
-  flywheel up at least 0.5 s before staging feeds, parked in the LOADING ZONE inside 30 s. The
-  four `… Park` AUTOs (`Routine.PARK`) only drive to the LOADING ZONE, and
-  `ParkAutoTimelineTest` fails them if they fire or intake. The sim's motors reach a commanded speed at once, so it cannot check that 0.5 s is long enough.
-- **The AUTO tests run in real time**, two to a class so Gradle's four forks
-  (`TeamCode/build.gradle`) run them side by side: about 3 minutes for `mise run test`. In the
-  sim an OpMode loop never waits on hardware, so each one spins a whole core; more forks, or
-  dropping the `idle()` in the AUTO loops, starves them, and the symptom is parks stalling and
-  routines overrunning 30 s rather than slowness. `mise run test` also holds off sleep, since a
-  suspend part-way fails every run it spans.
 - **`robotPose` is useless this season.** The SDK declares all four BioBuzz clusters at
   `fieldPosition = (0,0,0)` with an identity orientation, so anything absolute must be built from
   relative measurements.
@@ -214,3 +167,4 @@ Default label vocabulary: `needs-triage`, `needs-info`, `ready-for-agent`, `read
 ### Domain docs
 
 Single-context layout: `CONTEXT.md` + `docs/adr/` at the repo root (not yet created; created lazily by `/domain-modeling`). See `docs/agents/domain.md`.
+Auto.md: AUTO strategy, the AUTO OpModes and their tests.

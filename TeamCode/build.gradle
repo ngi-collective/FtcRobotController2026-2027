@@ -36,16 +36,39 @@ ftcSim {
     seasonVersion = '1.0.0'
 }
 
-dependencies {
-    implementation project(':FtcRobotController')
+configurations {
+    testClockAgent
 }
 
-// The AUTO tests run in real time, because the OpModes time their shots and waits by the wall
-// clock, so most of a test run is waiting. Four JVMs run four test classes at once; the AUTO tests
-// are split two to a class for that reason. That is all an 8-core machine holds: in the sim an
-// OpMode loop never waits on hardware and spins a core, so more forks starve the real-time runs,
-// and the symptom is parks stalling and routines overrunning 30 s, failures that look like bugs.
+dependencies {
+    implementation project(':FtcRobotController')
+    testClockAgent 'org.ow2.asm:asm:9.6'
+}
+
+// Test-only javaagent: production code and Pedro keep their ordinary wall-clock calls, while
+// simulated tests run them against TestClock. Shade ASM so the agent has no system-classpath setup.
+def compileTestClockAgent = tasks.register('compileTestClockAgent', JavaCompile) {
+    source fileTree('test-clock-agent/src') { include '**/*.java' }
+    classpath = configurations.testClockAgent
+    destinationDirectory = layout.buildDirectory.dir('classes/testClockAgent')
+    options.release = 8
+}
+def testClockAgent = tasks.register('testClockAgent', Jar) {
+    archiveFileName = 'test-clock-agent.jar'
+    dependsOn compileTestClockAgent
+    from compileTestClockAgent.map { it.destinationDirectory }
+    from({ configurations.testClockAgent.collect { zipTree(it) } })
+    duplicatesStrategy = DuplicatesStrategy.EXCLUDE
+    manifest.attributes['Premain-Class'] = 'org.firstinspires.ftc.teamcode.testing.TestClockAgent'
+}
+
+// Keep the fork count: simulated OpMode loops spin a core, and oversubscribing them causes
+// misleading drive failures. The simulated clock removes the waiting instead.
 tasks.withType(Test).configureEach {
+    dependsOn testClockAgent
+    def agentJar = layout.buildDirectory.file('libs/test-clock-agent.jar').get().asFile
+    inputs.file(agentJar)
+    jvmArgs "-javaagent:${agentJar}"
     maxParallelForks = 4
     // A fresh JVM per test class. VisionPortal counts portals per process and the SDK keeps
     // static camera state, so a portal left by one class (a tip-aware AUTO stopped mid-run)

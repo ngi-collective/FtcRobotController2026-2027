@@ -5,10 +5,13 @@ import static org.junit.Assert.assertTrue;
 
 import com.qualcomm.robotcore.eventloop.opmode.LinearOpMode;
 
+import org.firstinspires.ftc.robotcore.external.hardware.camera.WebcamName;
 import org.firstinspires.ftc.teamcode.AutoTimeline;
+import org.firstinspires.ftc.teamcode.TestClock;
 import org.ngicollective.ftcsim.app.PlainJvmVision;
 import org.ngicollective.ftcsim.camera.SimulatedScene;
 import org.ngicollective.ftcsim.hardware.FakeHardwareMap;
+import org.ngicollective.ftcsim.hardware.FakeWebcam;
 import org.ngicollective.ftcsim.harness.LinearOpModeHarness;
 import org.ngicollective.ftcsim.harness.OpModeHarness;
 import org.ngicollective.ftcsim.physics.FieldPhysics;
@@ -82,6 +85,7 @@ final class TipAwareAutoRun {
     static void assertShootsFrom(LinearOpMode auto, Pose2d start, String scenarioName,
                                          boolean red, String side, Pose2d spot)
             throws Exception {
+        TestClock.start();
         PlainJvmVision.start();
 
         RobotConfig config = verity();
@@ -92,6 +96,7 @@ final class TipAwareAutoRun {
                 FieldConfig.standard(), config);
         hardware.setPhysics(world);
         hardware.drive().setPose(start);
+        FakeWebcam webcam = (FakeWebcam) hardware.get(WebcamName.class, "Webcam 1");
         int before = points(scenario, world, red);
 
         LinearOpModeHarness harness = OpModeHarness.forLinear(auto, hardware);
@@ -104,25 +109,27 @@ final class TipAwareAutoRun {
         AutoTimeline mechanisms = null;
         try {
             // A second and a half of INIT, for the camera to open and look.
-            advance(harness, 1.5, timeline);
+            advance(harness, webcam, 1.5, timeline);
             harness.pressStart();
             mechanisms = new AutoTimeline(hardware);
             for (int tick = 0; tick < 40.0 / TICK_SECONDS && !done; tick++) {
-                List<String> frame = step(harness, timeline);
+                List<String> frame = step(harness, webcam, timeline);
                 String now = value(frame, "step");
                 mechanisms.sample(now == null ? "" : now);
                 if (firstShotStep == null && now != null && now.startsWith("shooting")) {
                     firstShotStep = value(frame, "camera");
                     firstShotPose = hardware.drive().pose();
                 }
-                done = "done".equals(now);
+                done = "done".equals(now) || harness.isFinished();
                 if (done) {
-                    doneAtSeconds = seconds(value(frame, "time"));
+                    String time = value(frame, "time");
+                    doneAtSeconds = time == null ? mechanisms.seconds() : seconds(time);
                 }
             }
         } finally {
             harness.pressStop();
             harness.awaitCompletion(5000);
+            TestClock.stop();
         }
         System.out.println(auto.getClass().getSimpleName() + " on " + scenarioName + ":\n  "
                 + String.join("\n  ", timeline));
@@ -158,21 +165,27 @@ final class TipAwareAutoRun {
         return red ? score.redPoints() : score.bluePoints();
     }
 
-    private static void advance(LinearOpModeHarness harness, double seconds, List<String> timeline)
-            throws InterruptedException {
+    private static void advance(LinearOpModeHarness harness, FakeWebcam webcam, double seconds,
+                                List<String> timeline) throws InterruptedException {
         for (int tick = 0; tick < seconds / TICK_SECONDS; tick++) {
-            step(harness, timeline);
+            step(harness, webcam, timeline);
         }
     }
 
     /** One tick, paced against the wall clock the OpMode times itself by. */
-    private static List<String> step(LinearOpModeHarness harness, List<String> timeline)
-            throws InterruptedException {
+    private static List<String> step(LinearOpModeHarness harness, FakeWebcam webcam,
+                                     List<String> timeline) throws InterruptedException {
+        TestClock.advance(TICK_SECONDS);
         harness.advance(TICK_SECONDS);
         PlainJvmVision.pump();
-        Thread.sleep(20);
+        Thread.sleep(1);
         List<String> frame = harness.lastTelemetry();
         String now = value(frame, "step");
+        // Detection is disabled outside INIT and rechecks, so those frames have no consumer.
+        // Keep rendering and the real AprilTag detector for every phase that actually looks.
+        if (now != null) {
+            webcam.state().setStreaming(now.equals("INIT") || now.equals("looking for the raised CELL"));
+        }
         String line = now + " | " + value(frame, "camera") + " | " + value(frame, "time")
                 + " | " + value(frame, "pose");
         if (now != null && (timeline.isEmpty()

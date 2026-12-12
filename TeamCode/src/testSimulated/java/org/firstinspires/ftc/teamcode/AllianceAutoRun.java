@@ -38,6 +38,7 @@ final class AllianceAutoRun {
     /** As above, for a routine that must not shoot when {@code shoots} is false. */
     static void run(LinearOpMode auto, double x, double y, double headingDegrees,
                             boolean red, boolean shoots) throws Exception {
+        TestClock.start();
         RobotConfig config = SimConfigFiles.robot("verity");
         SimulatedScene scene = BioBuzzScenario.named("match-setup").scene();
         FakeHardwareMap hardware = new VerityRobot(config, FieldConfig.standard(), scene).create();
@@ -53,8 +54,9 @@ final class AllianceAutoRun {
         double doneAt = Double.NaN;
         try {
             for (int tick = 0; tick < 35.0 / TICK && Double.isNaN(doneAt); tick++) {
+                TestClock.advance(TICK);
                 harness.advance(TICK);
-                Thread.sleep(20);
+                Thread.sleep(1);
                 String step = "";
                 for (String line : harness.lastTelemetry()) {
                     if (line.startsWith("step")) {
@@ -62,13 +64,14 @@ final class AllianceAutoRun {
                     }
                 }
                 timeline.sample(step);
-                if (step.equals("done")) {
+                if (step.equals("done") || harness.isFinished()) {
                     doneAt = timeline.seconds();
                 }
             }
         } finally {
             harness.pressStop();
             harness.awaitCompletion(3000);
+            TestClock.stop();
         }
         System.out.println(auto.getClass().getSimpleName() + "\n  " + timeline.timeline());
         timeline.assertKeptTheRules(auto.getClass().getSimpleName(), doneAt, red, shoots);

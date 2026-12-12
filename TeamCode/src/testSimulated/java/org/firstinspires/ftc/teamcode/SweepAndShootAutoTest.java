@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import org.firstinspires.ftc.teamcode.simulated.VerityRobot;
 
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.ngicollective.ftcsim.camera.GameElement;
 import org.ngicollective.ftcsim.camera.SimulatedScene;
@@ -55,8 +56,14 @@ class SweepAndShootAutoTest {
      */
     private static final double TICK = 0.02;
 
+    @AfterEach
+    void stopClock() {
+        TestClock.stop();
+    }
+
     @Test
     void theAutoSweepsSixPollenIntoTheRaisedCellAndTipsIt() throws InterruptedException {
+        TestClock.start();
         RobotConfig config = SimConfigFiles.robot("verity");
         SimulatedScene scene = BioBuzzScenario.named("auto-sweep").scene();
         FakeHardwareMap hardware = new VerityRobot(config, FieldConfig.standard(), scene).create();
@@ -73,7 +80,7 @@ class SweepAndShootAutoTest {
         // The routine is about 7 s of spin-up, two sweeps and a settle, and then it stands there
         // reporting "done" until something stops it -- which is the point, since a dashboard
         // session rebuilds the field the moment an OpMode ends.
-        runInRealTime(harness, 10.0, () -> done(harness.lastTelemetry()));
+        runSimulated(harness, 10.0, () -> done(harness.lastTelemetry()));
         List<String> telemetry = harness.lastTelemetry();
 
         assertTrue(done(telemetry),
@@ -100,22 +107,13 @@ class SweepAndShootAutoTest {
         harness.awaitCompletion(2000);
     }
 
-    /**
-     * Steps the world until {@code stop} holds or {@code limitSeconds} of world time pass, never
-     * letting world time fall behind the wall clock by more than a tick or run ahead of it.
-     */
-    private static void runInRealTime(LinearOpModeHarness harness, double limitSeconds,
+    /** Advances the OpMode's clock and the world together, without waiting for either in real time. */
+    private static void runSimulated(LinearOpModeHarness harness, double limitSeconds,
             BooleanSupplier stop) throws InterruptedException {
-        long start = System.nanoTime();
-        double world = 0.0;
-        while (world < limitSeconds && !stop.getAsBoolean()) {
-            double wall = (System.nanoTime() - start) / 1e9;
-            if (world + TICK <= wall) {
-                harness.advance(TICK);
-                world += TICK;
-            } else {
-                Thread.sleep(1);
-            }
+        for (int tick = 0; tick < limitSeconds / TICK && !stop.getAsBoolean(); tick++) {
+            TestClock.advance(TICK);
+            harness.advance(TICK);
+            Thread.sleep(1);
         }
     }
 
@@ -143,6 +141,7 @@ class SweepAndShootAutoTest {
      */
     @Test
     void offItsStartSquareTheSameRoutineThrowsThePollenOnTheFloor() throws InterruptedException {
+        TestClock.start();
         RobotConfig config = SimConfigFiles.robot("verity");
         SimulatedScene scene = BioBuzzScenario.named("auto-sweep").scene();
         FakeHardwareMap hardware = new VerityRobot(config, FieldConfig.standard(), scene).create();
@@ -154,7 +153,7 @@ class SweepAndShootAutoTest {
         LinearOpModeHarness harness = OpModeHarness.forLinear(new SweepAndShootAuto(), hardware);
         harness.launch();
         harness.pressStart();
-        runInRealTime(harness, 5.0, harness::isFinished);
+        runSimulated(harness, 5.0, harness::isFinished);
 
         int inTheCell = 0;
         for (GameElement element : world.elements()) {

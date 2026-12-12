@@ -32,7 +32,7 @@ public final class AutoTimeline {
     private final DcMotorEx flywheel;
     private final DcMotorEx intake;
     private final CRServo staging;
-    private final long startNanos = System.nanoTime();
+    private final long startNanos = TestClock.nanoTime();
 
     private final List<String> events = new ArrayList<>();
     private final List<String> violations = new ArrayList<>();
@@ -55,7 +55,7 @@ public final class AutoTimeline {
     }
 
     public double seconds() {
-        return (System.nanoTime() - startNanos) / 1e9;
+        return (TestClock.nanoTime() - startNanos) / 1e9;
     }
 
     /** One tick: call after each world step, with the OpMode's current step label. */
