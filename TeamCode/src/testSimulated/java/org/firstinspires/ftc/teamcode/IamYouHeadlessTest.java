@@ -1,6 +1,8 @@
 package org.firstinspires.ftc.teamcode;
 
 import com.qualcomm.hardware.gobilda.GoBildaPinpointDriver;
+import com.qualcomm.robotcore.eventloop.opmode.LinearOpMode;
+import com.qualcomm.robotcore.hardware.CRServo;
 import com.qualcomm.robotcore.hardware.DcMotor;
 import com.qualcomm.robotcore.hardware.Gamepad;
 import org.firstinspires.ftc.robotcore.external.navigation.AngleUnit;
@@ -10,6 +12,7 @@ import org.junit.runner.RunWith;
 import org.firstinspires.ftc.teamcode.simulated.VerityRobot;
 import org.ngicollective.ftcsim.app.PlainJvmVision;
 import org.ngicollective.ftcsim.hardware.FakeHardwareMap;
+import org.ngicollective.ftcsim.hardware.FakePinpoint;
 import org.ngicollective.ftcsim.harness.LinearOpModeHarness;
 import org.ngicollective.ftcsim.harness.OpModeHarness;
 import org.ngicollective.ftcsim.sim.Pose2d;
@@ -154,12 +157,11 @@ public class IamYouHeadlessTest {
         // About 0.9 m short of red's raised CELL, back to it and fifteen degrees clockwise of it, well inside the
         // 0.46-2 m band the rear, 45-degree camera frames the cluster in.
         hardware.drive().setPose(new Pose2d(-0.324, -1.30, Math.toRadians(255.0)));
-        // Flywheel on and X to turn the aimer on, both on gamepad 1: both toggles, so press and let go.
-        harness.gamepad1().left_bumper = true;
+        // Shoot held on the right trigger (flywheel on), and X pressed and let go to turn the aimer on.
+        harness.gamepad1().right_trigger = 1.0f;
         setX(true);
         for (int tick = 0; tick < 500 && !aimSettled(); tick++) {
             if (tick == 5) {
-                harness.gamepad1().left_bumper = false;
                 setX(false);
             }
             harness.advance(TICK);
@@ -215,26 +217,203 @@ public class IamYouHeadlessTest {
     }
 
     @Test
-    public void operatorTriggerRunsTheIntakeInAndBumperEjects() {
+    public void shootingEngagesTheBrakeWhichPushesAShovedRobotBackToWhereItWasBraked() {
+        launchAndStart();
+        assertBrakeRestoresPose(holdShootUntilBraked());
+    }
+
+    @Test
+    public void oneControllerHoldsTheDrivenPoseAndReleasesOnGamepadOneY() {
+        launch(new iamyouOneController());
+        start();
+        drive(0.0, -1.0, 0.0f, 0.4);
+        turnTo(45.0);
+        assertBrakeRestoresPose(engageSoftwareBrakeWithY());
+
+        pressY();
+        assertTrue(drive(0.0, -1.0, 0.0f, 0.5).x() > 0.2, "Y should return control to the driver");
+    }
+
+    private void assertBrakeRestoresPose(Pose2d braked) {
+
+        // Six inches one way, four the other and fifteen degrees round, as a robot being rammed would be.
+        shove(new Pose2d(braked.x() + 0.15, braked.y() + 0.10, braked.heading() + Math.toRadians(15.0)));
+        assertTrue(offBy(braked) > 0.12, "the shove should have moved the robot");
+
+        // It does not just walk back: it drives through the spot and on past it, as it would shoving the robot that
+        // rammed it, and only then comes home. Measured along the line the shove came in on.
+        double pushX = 0.15 / Math.hypot(0.15, 0.10);
+        double pushY = 0.10 / Math.hypot(0.15, 0.10);
+        double furthestPast = 0.0;
+        for (int tick = 0; tick < 200; tick++) {
+            step();
+            Pose2d at = hardware.drive().pose();
+            furthestPast = Math.max(furthestPast, -((at.x() - braked.x()) * pushX + (at.y() - braked.y()) * pushY));
+        }
+        // Alone it goes about 10 in past (6 driven, the rest rolling out). Only 2 in is asked for: the push-back's
+        // time limit runs on the OpMode's wall clock, and on a loaded machine the stepped world falls behind it.
+        assertTrue(furthestPast > 0.05,
+                "the brake should push back past its spot, it only got " + furthestPast + " m past");
+
+        Pose2d now = hardware.drive().pose();
+        assertTrue(offBy(braked) < 0.0254, "the brake should return the robot to " + braked + ", it is at " + now);
+        assertEquals(0.0, AngleUnit.normalizeRadians(now.heading() - braked.heading()), Math.toRadians(2.0),
+                "the brake should restore the heading of " + braked + ", it is at " + now);
+    }
+
+    @Test
+    public void theSticksStillDriveWhileShootingAndTheBrakeReengagesWhenTheyAreReleased() {
+        launchAndStart();
+        Pose2d braked = holdShootUntilBraked();
+
+        Pose2d forward = drive(0.0, -1.0, 0.0f, 0.5);
+        assertTrue(forward.x() > 0.2, "the sticks should still drive while shooting, it moved " + forward);
+        assertTrue(offBy(braked) > 0.2, "the brake should have let the robot leave " + braked);
+
+        release();
+        awaitBrake("ON", "the brake never engaged again after the sticks were released");
+        Pose2d reBraked = hardware.drive().pose();
+        for (int tick = 0; tick < 50; tick++) {
+            step();
+        }
+        assertTrue(offBy(reBraked) < 0.0254, "the brake should hold the new spot " + reBraked
+                + ", it is " + offBy(reBraked) + " m off at " + hardware.drive().pose());
+    }
+
+    @Test
+    public void releasingTheShootTriggerReleasesTheBrake() {
+        launchAndStart();
+        holdShootUntilBraked();
+
+        harness.gamepad1().right_trigger = 0.0f;
+        awaitBrake("off", "letting go of the right trigger never released the brake");
+    }
+
+    @Test
+    public void gamepadTwoSticksTakeOverAndLockOutGamepadOneForASecond() {
+        launchAndStart();
+        harness.gamepad1().right_bumper = true;
+        awaitIntakePower(iamyou.INTAKE_POWER);
+
+        harness.gamepad2().left_stick_y = -1.0f;
+        await(() -> harness.lastTelemetry().stream().anyMatch(line -> line.startsWith("Gamepad 1 : LOCKED OUT")),
+                () -> "moving gamepad 2's stick never locked gamepad 1 out; telemetry was " + harness.lastTelemetry());
+        awaitIntakePower(0.0);
+        Pose2d start = hardware.drive().pose();
+        for (int tick = 0; tick < 25; tick++) {
+            step();
+        }
+        assertTrue(hardware.drive().pose().x() - start.x() > 0.1, "gamepad 2's stick should drive the robot");
+
+        harness.gamepad2().left_stick_y = 0.0f;
+        await(() -> harness.lastTelemetry().contains("Gamepad 1 : active"),
+                () -> "gamepad 1 should be active again; telemetry was " + harness.lastTelemetry());
+        // Still held on gamepad 1, so the intake comes back once the lockout runs out.
+        awaitIntakePower(iamyou.INTAKE_POWER);
+    }
+
+    @Test
+    public void leftBumperRunsStagingBackwardsWithTheIntake() {
+        launchAndStart();
+        harness.gamepad1().left_bumper = true;
+        await(() -> hardware.get(CRServo.class, iamyou.STAGING_NAME).getPower() == -1.0,
+                () -> "intake reverse should run Staging backwards; telemetry was " + harness.lastTelemetry());
+        harness.gamepad1().left_bumper = false;
+        await(() -> hardware.get(CRServo.class, iamyou.STAGING_NAME).getPower() == 0.0,
+                () -> "Staging should stop with the left bumper; telemetry was " + harness.lastTelemetry());
+    }
+
+    /** Holds the right trigger, waits for the brake to report ON, and returns where the robot is being held. */
+    private Pose2d holdShootUntilBraked() {
+        harness.gamepad1().right_trigger = 1.0f;
+        awaitBrake("ON", "holding the right trigger never engaged the brake");
+        return hardware.drive().pose();
+    }
+
+    private void awaitBrake(String state, String failure) {
+        for (int tick = 0; tick < 200
+                && harness.lastTelemetry().stream().noneMatch(line -> line.startsWith("Software Brake : " + state));
+                tick++) {
+            step();
+        }
+        assertTrue(harness.lastTelemetry().stream().anyMatch(line -> line.startsWith("Software Brake : " + state)),
+                failure + "; telemetry was " + harness.lastTelemetry());
+    }
+
+    /** iamyouOneController still toggles its brake with Y. */
+    private Pose2d engageSoftwareBrakeWithY() {
+        pressY();
+        await(() -> harness.lastTelemetry().stream().anyMatch(line -> line.startsWith("Software Brake : ON")),
+                () -> "Y never engaged the brake; telemetry was " + harness.lastTelemetry());
+        return hardware.drive().pose();
+    }
+
+    /** Press and let go: the brake toggles on the press, so holding Y must not flicker it. */
+    private void pressY() {
+        harness.gamepad1().y = true;
+        for (int tick = 0; tick < 5; tick++) {
+            step();
+        }
+        harness.gamepad1().y = false;
+        for (int tick = 0; tick < 5; tick++) {
+            step();
+        }
+    }
+
+    /**
+     * Moves the robot the way a push does, with the odometry pods rolling along and counting it.
+     *
+     * <p>{@code setPose} alone is a placement, which the simulated Pinpoint ignores because its pods did not turn.
+     * Telling it the chassis was last seen where it stood makes the next tick count the whole move.</p>
+     */
+    private void shove(Pose2d to) {
+        Pose2d from = hardware.drive().pose();
+        hardware.drive().setPose(to);
+        hardware.get(FakePinpoint.class, "pinpoint").state().chassisPlaced(from);
+    }
+
+    private double offBy(Pose2d target) {
+        Pose2d now = hardware.drive().pose();
+        return Math.hypot(now.x() - target.x(), now.y() - target.y());
+    }
+
+    @Test
+    public void rightBumperRunsTheIntakeInAndLeftBumperReverses() {
+        launchAndStart();
+
+        harness.gamepad1().right_bumper = true;
+        awaitIntakePower(iamyou.INTAKE_POWER);
+
+        // Reverse wins over a held intake.
+        harness.gamepad1().left_bumper = true;
+        awaitIntakePower(-iamyou.EJECT_POWER);
+
+        harness.gamepad1().left_bumper = false;
+        harness.gamepad1().right_bumper = false;
+        awaitIntakePower(0.0);
+    }
+
+    @Test
+    public void holdingTheRightTriggerSpinsTheFlywheelAndReleasingItStops() {
         launchAndStart();
 
         harness.gamepad1().right_trigger = 1.0f;
-        awaitIntakePower(iamyou.INTAKE_POWER);
+        // The simulated flywheel motor does not model the wheel's speed, so this checks the command, not the rpm.
+        await(() -> harness.lastTelemetry().stream().anyMatch(line -> line.startsWith("Flywheel : spinning up")),
+                () -> "holding the right trigger never turned the flywheel on; last telemetry was "
+                        + harness.lastTelemetry());
 
-        // Eject wins over a held trigger.
-        harness.gamepad1().right_bumper = true;
-        awaitIntakePower(-iamyou.EJECT_POWER);
-
-        harness.gamepad1().right_bumper = false;
         harness.gamepad1().right_trigger = 0.0f;
-        awaitIntakePower(0.0);
+        await(() -> harness.lastTelemetry().stream().anyMatch(line -> line.startsWith("Flywheel : OFF")),
+                () -> "releasing the right trigger never turned the flywheel off; last telemetry was "
+                        + harness.lastTelemetry());
     }
 
     @Test
     public void stoppingCutsPowerToEveryWheelAndTheIntake() {
         launchAndStart();
         harness.gamepad1().left_stick_y = -1.0f;
-        harness.gamepad1().right_trigger = 1.0f;
+        harness.gamepad1().right_bumper = true;
         awaitSteadyWheelPowers();
         awaitIntakePower(iamyou.INTAKE_POWER);
 
@@ -249,6 +428,10 @@ public class IamYouHeadlessTest {
 
     /** A fresh robot at the origin facing +X, its OpMode spinning in the init loop. */
     private void launch() {
+        launch(new iamyou());
+    }
+
+    private void launch(LinearOpMode opMode) {
         // iamyou opens the webcam to aim with, so the vision natives and the simulated camera have to be in place:
         // under Robolectric, as every test that builds a VisionPortal is. iamyou closes it again on STOP.
         try {
@@ -262,7 +445,7 @@ public class IamYouHeadlessTest {
         // to correct whatever the constant is set to.
         hardware.get(GoBildaPinpointDriver.class, "pinpoint").setYawScalar(1.0 / iamyou.PINPOINT_TURN_SCALE);
         hardware.drive().setPose(Pose2d.ORIGIN);
-        harness = OpModeHarness.forLinear(new iamyou(), hardware);
+        harness = OpModeHarness.forLinear(opMode, hardware);
         harness.launch();
         await(() -> harness.lastTelemetry().contains("Status : Initialized - waiting for start"),
                 () -> "the OpMode never reached its init loop; last telemetry was "
@@ -336,6 +519,10 @@ public class IamYouHeadlessTest {
      */
     private void launchAndStart() {
         launch();
+        start();
+    }
+
+    private void start() {
         harness.pressStart();
         await(() -> harness.lastTelemetry().stream()
                         .anyMatch(line -> line.startsWith("Facing (vs start) : ")),
