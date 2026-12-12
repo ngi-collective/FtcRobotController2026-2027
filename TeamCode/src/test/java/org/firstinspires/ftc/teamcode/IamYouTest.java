@@ -758,6 +758,21 @@ class IamYouTest {
     }
 
     @Test
+    void testHeldFlywheelRunsOnlyWhileTheShootTriggerIsHeld() {
+        iamyou.Outtake out = new iamyou.Outtake();
+        assertEquals(0.0, out.updateHeld(false, 0.0, DT), EPS);
+        assertEquals(iamyou.FLYWHEEL_TARGET_TPS, out.updateHeld(true, 0.0, DT), EPS);
+        assertEquals(iamyou.FLYWHEEL_TARGET_TPS, out.updateHeld(true, 0.0, DT), EPS);   // held: stays ON
+        for (int i = 0; i < 50; i++) {
+            out.updateHeld(true, iamyou.FLYWHEEL_TARGET_TPS, DT);
+        }
+        assertTrue(out.isReady());
+        assertEquals(0.0, out.updateHeld(false, iamyou.FLYWHEEL_TARGET_TPS, DT), EPS);  // released: OFF
+        assertFalse(out.isOn());
+        assertFalse(out.isReady());
+    }
+
+    @Test
     void testFlywheelIsReadyOnlyAfterHoldingTheTargetForAWhile() {
         iamyou.Outtake out = new iamyou.Outtake();
         out.update(true, 0.0, DT);

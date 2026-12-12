@@ -39,34 +39,40 @@ import java.util.Locale;
  *   I2C ..................... pinpoint (goBILDA Pinpoint with two odometry pods)
  *   USB ..................... Webcam 1 (looks forward, tilted 45 degrees up at the CELLs' tags; optional, aiming is off without it)
  *
- * Driver controls (gamepad 1; in the two-controller version the D-pad, Start and logo buttons are on gamepad 2):
- *   Left stick .......... drive (field-centric)
- *   Right stick X ....... turn
- *   Left trigger ........ slow mode
- *   Right trigger ....... intake (hold; harder pull = faster)
- *   Right bumper ........ eject (hold; wins over the trigger)
- *   Left bumper ......... pollen lock (press to turn ON/OFF). While ON the robot turns to face the yellow pollen
- *                         (the middle of the group if there are several) and the left stick drives ROBOT-relative,
- *                         so pushing forward drives straight into it. Moving the right stick overrides the aim.
- *   Y ................... software brake (press to turn ON/OFF). While ON the robot holds the spot and heading it
- *                         had when Y was pressed. Shoved an inch, it pushes back at FULL power, through its spot and
- *                         6 in beyond to drive the pusher off, then returns to the spot (PushBack, then Pedro
- *                         Pathing's hold-endpoint on the Pinpoint's odometry, see SoftwareBrake). The sticks and the
- *                         aimer do not move it; the intake, flywheel and staging still work. A full heading reset
- *                         (logo) turns it off. Needs the Pinpoint.
- *   D-pad ............... where the driver is standing (Up=N Down=S Left=W Right=E)
- *   Start (Options) ..... zero heading: wherever the robot faces right now becomes NORTH
- *   Logitech logo ....... FULL heading reset: also resets the Pinpoint (position + gyro recalibration), the hub
- *                         IMU and all drift/glitch history. Waits until the robot is stopped, then the drive is
- *                         off for about a quarter second while the gyro recalibrates.
+ * Controls, as settled in CONTROLS.md.
  *
- * Mechanism controls (gamepad 1 in both versions):
- *   Right trigger ....... intake (hold). Fixed speed, however far the trigger is pulled.
- *   Right bumper ........ outtake / poop out (hold; wins over the trigger). Intake motor and Staging run backwards.
- *   Left bumper ......... flywheel ON/OFF (press to toggle). Holds FLYWHEEL_TARGET_TPS with velocity PIDF; the
- *                         controller rumbles once and telemetry says READY when it is up to speed.
- *                         While ON, if this alliance's raised CELL is in view, the robot turns onto it
- *                         (CellAimer) and the right stick's turn is ignored; the left stick still drives.
+ * Gamepad 1 (main driver):
+ *   Left stick X ........ strafe (field-centric)
+ *   Left stick Y ........ forward / backward (field-centric)
+ *   Right stick X ....... yaw (turn)
+ *   Left trigger ........ slow mode
+ *   Right trigger ....... shoot pollen (hold). Spins the flywheel up to FLYWHEEL_TARGET_TPS and feeds Staging forward
+ *                         into it once it is at speed; releasing it stops feeding and lets the flywheel coast down.
+ *                         While held, the software brake engages by itself (no button): the robot holds its spot
+ *                         and heading, and shoved an inch it pushes back at FULL power (see SoftwareBrake). The
+ *                         sticks still drive: moving one lets go of the brake, and once they are released and the
+ *                         wheels have stopped it engages again at the new spot. Needs the Pinpoint.
+ *   Right bumper ........ intake inward (hold). Fixed speed.
+ *   Left bumper ......... intake reverse (hold; wins over the right bumper). Intake motor, servos and Staging all
+ *                         run backwards.
+ *   X ................... aim assist ON/OFF (extra, not in CONTROLS.md). While ON and shooting, if this alliance's
+ *                         raised CELL is in view the robot turns onto it (CellAimer) and the right stick's turn is
+ *                         ignored; the brake waits until the aim has settled.
+ *   B ................... back Staging away from the flywheel (hold; extra, not in CONTROLS.md)
+ *
+ * Gamepad 2 (assistant driver):
+ *   Left stick / right stick X: drive, same as gamepad 1. Moving either stick takes over: gamepad 2 drives and ALL
+ *                         gamepad 1 input (sticks, triggers, bumpers, buttons) is ignored until GAMEPAD1_LOCKOUT_SEC
+ *                         (1 s) after gamepad 2's sticks were last moved.
+ *   Touchpad (or home/logo button): FULL IMU/heading reset: resets the Pinpoint (position + gyro recalibration),
+ *                         the hub IMU and all drift/glitch history. Waits until the robot is stopped, then the drive
+ *                         is off for about a quarter second while the gyro recalibrates.
+ *   D-pad ............... where the driver is standing, relative to the robot's front at the last heading zero
+ *                         (Up=N Down=S Left=W Right=E)
+ *   Start (Options) ..... zero heading only (extra, not in CONTROLS.md): wherever the robot faces becomes NORTH
+ *
+ * The flywheel holds its speed with velocity PIDF; the controller rumbles once and telemetry says READY when it is up
+ * to speed.
  *
  * Before START (gamepad 1):
  *   X / B ............... alliance: X = BLUE, B = RED. Aiming stays off until one is picked.
@@ -142,6 +148,13 @@ public class iamyou extends LinearOpMode {
     private final Outtake outtakeLogic = new Outtake();
     private final HeadingTracker headingTracker = new HeadingTracker();
     private final DriveCheck driveCheck = new DriveCheck();
+    /** Stands in for gamepad 1 while it is locked out: every button released, every stick centred. */
+    private final Gamepad neutralPad = new Gamepad();
+
+    /** After gamepad 2's sticks were last moved, gamepad 1 is ignored for this long. */
+    static final double GAMEPAD1_LOCKOUT_SEC = 1.0;
+    /** While shooting, the brake engages only once the robot is moving slower than this across the floor. */
+    static final double BRAKE_ENGAGE_MAX_SPEED_IN_PER_SEC = 2.0;
 
     /** True = gamepad 2 picks the driver position and resets the heading; gamepad 1 does everything else. */
     protected boolean twoControllers() {
@@ -365,8 +378,8 @@ public class iamyou extends LinearOpMode {
             double lastIntakePower = 0.0;
             double lastCheckedHeading = 0.0;
             boolean lastOptions = false;
-            boolean lastGuide = false;
-            boolean lastY = false;
+            boolean lastResetButton = false;
+            double gamepad1LockoutSec = 0.0;
             boolean resetPending = false;
             boolean calibrating = false;
             double stoppedSeconds = 0.0;
@@ -384,6 +397,19 @@ public class iamyou extends LinearOpMode {
                 double dt = loopTimer.seconds();
                 loopTimer.reset();
 
+                // ---- Who is driving ----
+                // The moment the assistant (gamepad 2) moves a stick, gamepad 2's sticks drive and EVERY gamepad 1
+                // input is ignored, until GAMEPAD1_LOCKOUT_SEC after gamepad 2's sticks were last moved.
+                if (twoControllers() && sticksTouched(gamepad2)) {
+                    gamepad1LockoutSec = GAMEPAD1_LOCKOUT_SEC;
+                } else {
+                    gamepad1LockoutSec = Math.max(0.0, gamepad1LockoutSec - dt);
+                }
+                boolean gamepad1LockedOut = gamepad1LockoutSec > 0.0;
+                // driver: whose sticks move the robot. g1: gamepad 1 for everything else, all released while locked out.
+                Gamepad driver = gamepad1LockedOut ? gamepad2 : gamepad1;
+                Gamepad g1 = gamepad1LockedOut ? neutralPad : gamepad1;
+
                 // Options button: re-zero so the robot's current front becomes NORTH. Once per press.
                 if (setup.options && !lastOptions) {
                     headingTracker.zero();
@@ -393,14 +419,15 @@ public class iamyou extends LinearOpMode {
                 }
                 lastOptions = setup.options;
 
-                // Logitech logo button (guide): FULL heading reset. Waits for the robot to stop, because the Pinpoint
-                // recalibrates its gyro and a moving robot would calibrate in a wrong drift. Then the drive stays off
-                // until the Pinpoint is READY again (about a quarter second).
-                if (setup.guide && !lastGuide) {
+                // Touchpad (or the home/logo button): FULL IMU/heading reset. Waits for the robot to stop, because the
+                // Pinpoint recalibrates its gyro and a moving robot would calibrate in a wrong drift. Then the drive
+                // stays off until the Pinpoint is READY again (about a quarter second).
+                boolean resetButton = setup.touchpad || setup.guide;
+                if (resetButton && !lastResetButton) {
                     resetPending = true;
                 }
-                lastGuide = setup.guide;
-                boolean robotStopped = wheelsStill(wheels) && !sticksTouched(gamepad1);
+                lastResetButton = resetButton;
+                boolean robotStopped = wheelsStill(wheels) && !sticksTouched(driver);
                 stoppedSeconds = robotStopped ? stoppedSeconds + dt : 0.0;
                 if (resetPending && stoppedSeconds >= FULL_RESET_STILL_SEC) {
                     if (pinpoint != null) {
@@ -431,7 +458,7 @@ public class iamyou extends LinearOpMode {
                 // No heading source = heading stuck at 0 and driver position ignored: plain robot-relative driving.
                 // Still = nobody asking it to move and no wheel turning (a push turns the wheels). Any heading change
                 // then is gyro drift, which the tracker ignores and measures.
-                boolean still = wheelsStill(wheels) && !sticksTouched(gamepad1) && !aimerMayTurn(aimer, outtakeLogic);
+                boolean still = wheelsStill(wheels) && !sticksTouched(driver) && !aimerMayTurn(aimer, outtakeLogic);
                 double heading = headingTracker.update(pinpoint, imu, dt, still);
                 driverPosition = hasHeading ? readDriverPosition(driverPosition) : DriverPosition.SOUTH;
 
@@ -451,30 +478,43 @@ public class iamyou extends LinearOpMode {
                     aimer.reset();
                 }
                 boolean aiming = aim != null && aim.hasTarget();
-                if (gamepad1.xWasPressed()){
+                // Read every loop so a press made during the lockout is used up, not acted on once it ends.
+                boolean xPressed = gamepad1.xWasPressed();
+                if (xPressed && !gamepad1LockedOut) {
                     toggleAprilTagAdjust = !toggleAprilTagAdjust;
                 }
 
+                // Right trigger shoots: it spins the flywheel, feeds Staging and holds the robot on the brake.
+                boolean shooting = g1.right_trigger > TRIGGER_PRESSED;
+
                 // ---- Software brake ----
-                // Y toggles it, once per press. After headingTracker.update, which refreshed the Pinpoint this loop.
-                if (gamepad1.y && !lastY && brake != null && !calibrating) {
-                    if (brake.isEngaged()) {
-                        brake.release();
-                    } else if (pinpoint.getDeviceStatus() == GoBildaPinpointDriver.DeviceStatus.READY) {
+                // Engages by itself while shooting; there is no button for it. The sticks still drive: moving one (or
+                // the aimer turning onto the CELL) lets go, and once the sticks are released and the wheels have
+                // stopped it engages again at the new spot. After headingTracker.update, which refreshed the Pinpoint.
+                boolean aimTurning = aiming && !aim.settled();
+                if (brake != null) {
+                    boolean wantHold = shooting && !calibrating && !sticksTouched(driver) && !aimTurning;
+                    if (!wantHold) {
+                        if (brake.isEngaged()) {
+                            brake.release();
+                        }
+                    } else if (!brake.isEngaged() && wheelsStill(wheels) && podsStill(pinpoint)
+                            && pinpoint.getDeviceStatus() == GoBildaPinpointDriver.DeviceStatus.READY) {
+                        // Only once the robot has actually stopped: engaged while it still rolls, the roll-out past
+                        // an inch would look like a shove and set off the full-power push-back.
                         brake.engage();
                     }
                 }
-                lastY = gamepad1.y;
                 boolean braked = brake != null && brake.isEngaged();
 
                 // ---- Drive ----
-                // While braked the sticks are fed in as released, so the drive logic comes to rest with the robot
-                // and the zero-power behaviour below stays BRAKE, which also resists a push.
+                // While braked the sticks are fed in as released (they are, or the brake would have let go), so the
+                // drive logic comes to rest with the robot and the zero-power behaviour below stays BRAKE.
                 DriveParameters params = new DriveParameters(
-                        braked ? 0.0 : gamepad1.left_stick_x,
-                        braked ? 0.0 : gamepad1.left_stick_y,
-                        braked || aiming ? 0.0 : TURN_REVERSED ? -gamepad1.right_stick_x : gamepad1.right_stick_x,
-                        gamepad1.left_trigger,
+                        braked ? 0.0 : driver.left_stick_x,
+                        braked ? 0.0 : driver.left_stick_y,
+                        braked || aiming ? 0.0 : TURN_REVERSED ? -driver.right_stick_x : driver.right_stick_x,
+                        g1.left_trigger,
                         heading,
                         driverPosition,
                         fl.getVelocity(),
@@ -552,8 +592,9 @@ public class iamyou extends LinearOpMode {
                     intakeAmps = 0.0;
                     currentTimer.reset();
                 }
+                // Right bumper pulls in, left bumper reverses (and wins if both are held).
                 IntakeResult intakeResult = intakeLogic.update(
-                        gamepad1.right_trigger, gamepad1.right_bumper, intakeAmps, dt);
+                        g1.right_bumper ? 1.0 : 0.0, g1.left_bumper, intakeAmps, dt);
                 intake.setPower(intakeResult.power);
                 // The servos run whenever the motor runs, at the same speed as each other. Positive motor power =
                 // intaking, negative = outtaking (or clearing a jam); each servo has its own direction for each.
@@ -571,7 +612,8 @@ public class iamyou extends LinearOpMode {
 
                 // ---- Flywheel ----
                 double flywheelTicksPerSec = outtake.getVelocity();
-                double flywheelTarget = outtakeLogic.update(gamepad1.left_bumper, flywheelTicksPerSec, dt);
+                // Held, the flywheel spins up; released, it coasts down.
+                double flywheelTarget = outtakeLogic.updateHeld(shooting, flywheelTicksPerSec, dt);
                 if (flywheelTarget > 0.0) {
                     if (!flywheelVelocityMode) {
                         outtake.setMode(DcMotor.RunMode.RUN_USING_ENCODER);
@@ -587,9 +629,10 @@ public class iamyou extends LinearOpMode {
                 }
 
                 // ---- Staging ----
-                // Separate from the intake. A feeds, but only while the flywheel is in shootCommand's ready window
-                // (96-102% of its target); B backs balls away from the flywheel and always runs.
-                double stagingCommand = gamepad1.a ? 1.0 : gamepad1.b ? -1.0 : 0.0;
+                // Separate from the intake. The right trigger feeds, but only while the flywheel is in shootCommand's
+                // ready window (96-102% of its target), so holding it spins up and then fires. Intake reverse (left
+                // bumper) and B run it backwards, away from the flywheel, and always run.
+                double stagingCommand = g1.left_bumper || g1.b ? -1.0 : shooting ? 1.0 : 0.0;
                 boolean stagingRefused = stagingCommand > 0.0
                         && !shootCommand.flywheelReady(flywheelTicksPerSec, flywheelTarget);
                 staging.setPower(stagingRefused ? 0.0 : stagingCommand);
@@ -612,7 +655,13 @@ public class iamyou extends LinearOpMode {
                     telemetry.addLine("HEADING RESET: hold still, recalibrating...");
                 }
                 telemetry.addData("Aim", aimStatus(aimer, aim, outtakeLogic.isOn()));
-                telemetry.addData("Software Brake", SoftwareBrake.status(brake));
+                telemetry.addData("Software Brake", brake == null ? "unavailable (no Pinpoint)"
+                        : braked ? "ON (holding while shooting)"
+                        : shooting ? "waiting (sticks or aimer moving the robot)"
+                        : "off (engages while shooting)");
+                telemetry.addData("Gamepad 1", gamepad1LockedOut
+                        ? String.format(Locale.US, "LOCKED OUT %.1f s (gamepad 2 driving)", gamepad1LockoutSec)
+                        : "active");
                 telemetry.addData("Intake", "%s  power %.2f  %.1f A",
                         intakeResult.state, intakeResult.power, intakeAmps);
                 telemetry.addData("Intake Servos L | R", "%.2f | %.2f", leftServo, rightServo);
@@ -645,7 +694,7 @@ public class iamyou extends LinearOpMode {
                 if (DEBUG_TELEMETRY) {
                     telemetry.addLine("--- debug ---");
                     telemetry.addData("Drive Check", driveCheck.report());
-                    telemetry.addData("Still Check", stillReport(wheels, gamepad1, still,
+                    telemetry.addData("Still Check", stillReport(wheels, driver, still,
                             aimerMayTurn(aimer, outtakeLogic)));
                     telemetry.addData("Flywheel PIDF (hub)", "P %.1f  I %.1f  D %.1f  F %.1f",
                             shootCommand.VELOCITY_PIDF.p, shootCommand.VELOCITY_PIDF.i,
@@ -796,6 +845,12 @@ public class iamyou extends LinearOpMode {
             }
         }
         return true;
+    }
+
+    /** True when the Pinpoint's odometry pods say the robot is barely moving across the floor. */
+    private static boolean podsStill(GoBildaPinpointDriver pinpoint) {
+        return Math.hypot(pinpoint.getVelX(DistanceUnit.INCH), pinpoint.getVelY(DistanceUnit.INCH))
+                < BRAKE_ENGAGE_MAX_SPEED_IN_PER_SEC;
     }
 
     /** One telemetry line: whether the robot counts as standing still, and if not, what is stopping it. */
@@ -2005,6 +2060,20 @@ public class iamyou extends LinearOpMode {
                 on = !on;
             }
             lastButton = toggleButton;
+            return commanded(measuredTps, dtSeconds);
+        }
+
+        /**
+         * Hold-to-run instead of a toggle: ON exactly while the button is held (the shoot trigger).
+         * @return the speed to command, ticks per second; 0 means OFF (coast)
+         */
+        double updateHeld(boolean held, double measuredTps, double dtSeconds) {
+            on = held;
+            lastButton = held;
+            return commanded(measuredTps, dtSeconds);
+        }
+
+        private double commanded(double measuredTps, double dtSeconds) {
             boolean close = on && Math.abs(FLYWHEEL_TARGET_TPS - measuredTps) <= FLYWHEEL_READY_TOLERANCE_TPS;
             readySeconds = close ? readySeconds + Math.max(0.0, finite(dtSeconds, 0.0)) : 0.0;
             return on ? FLYWHEEL_TARGET_TPS : 0.0;
