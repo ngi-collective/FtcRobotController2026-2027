@@ -24,13 +24,19 @@ trip and parks. Parking always comes first.
 
 The intake only reaches the inner side of the robot. The garden pollen sits in a line against the
 wall, so sweep at an angle toward the wall: the line then passes through the intake, not under
-the outer edge of the chassis.
+the outer edge of the chassis.  
 
 ### FLOWER
 
 After the garden, go to the FLOWER on our alliance wall only if there is time. If there is no
 time, skip the FLOWER and park. After a garden trip there is usually not enough time, so expect
 the FLOWER to be skipped most of the time.
+
+### PARK
+
+- Take up about half of the LOADING ZONE: the half closer to where this OpMode starts (the
+  audience end for Left, the rear end for Right).
+- Finish with the front of the robot, where the intake is, facing away from the start position.
 
 ### Every shot
 
@@ -131,6 +137,8 @@ This section is for whoever changes the AUTO code.
   Left takes 8 s, Preload Right 22 s.
 - **Today's code differs from the strategy above:** OpModes 1 and 2 have no clock and no FLOWER
   trip, and the garden sweep drives straight along the wall, not at an angle.
+- **Today's PARK differs too:** every OpMode parks on the same spot, `PARK` (14, 108), with the
+  intake facing away from the alliance wall, not away from the start, whichever side it started.
 
 ### Tip-aware
 
