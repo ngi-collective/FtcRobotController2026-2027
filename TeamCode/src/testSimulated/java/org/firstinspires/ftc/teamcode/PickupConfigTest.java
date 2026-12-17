@@ -3,20 +3,25 @@ package org.firstinspires.ftc.teamcode;
 import org.firstinspires.ftc.teamcode.simulated.VerityRobot;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
+import org.ngicollective.ftcsim.camera.SimulatedScene;
 import org.ngicollective.ftcsim.hardware.FakeHardwareMap;
+import org.ngicollective.ftcsim.physics.FieldPhysics;
+import org.ngicollective.ftcsim.season.BioBuzzElements;
 import org.ngicollective.ftcsim.sim.FieldConfig;
+import org.ngicollective.ftcsim.sim.Pose2d;
 import org.ngicollective.ftcsim.sim.RobotConfig;
 import org.ngicollective.ftcsim.sim.SimConfigFiles;
 
+import java.util.Collections;
+
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * That the committed pickup configuration describes the second robot the sim can drive.
  *
  * <p>Configurations are data, and data that nothing parses until someone runs the dashboard rots
- * silently. These load the real file, so a typo in the camera pitch or a motor name fails here in
+ * silently. These load the real file, so a typo in the mouth or a motor name fails here in
  * milliseconds rather than on a device four minutes later.</p>
  */
 class PickupConfigTest {
@@ -29,16 +34,6 @@ class PickupConfigTest {
     }
 
     @Test
-    void thePickupRobotLooksDownAtTheFloorAndThrowsNothing() {
-        RobotConfig config = SimConfigFiles.robot("pickup");
-        assertEquals(-10.0, config.camera().mount().pitchDegrees(), 1e-9,
-                "the ball camera pitches down at the floor");
-        assertEquals(0.25, config.camera().mount().heightMetres(), 1e-9,
-                "the ball camera sits up where it can see the field ahead of the mouth");
-        assertTrue(config.launchers().isEmpty(), "a pickup robot throws nothing");
-    }
-
-    @Test
     void thePickupRobotBuildsAWheeledCameraRobot() {
         RobotConfig config = SimConfigFiles.robot("pickup");
         FakeHardwareMap hardware = new VerityRobot(config, FieldConfig.standard()).create();
@@ -46,6 +41,22 @@ class PickupConfigTest {
             assertNotNull(hardware.motor(wheel), "missing wheel " + wheel);
         }
         assertNotNull(hardware.webcam("Webcam 1"), "missing the ball camera");
+    }
+
+    @Test
+    void thePickupRobotCollectsABallAtItsMouth() {
+        RobotConfig config = SimConfigFiles.robot("pickup");
+        SimulatedScene scene = SimulatedScene.of()
+                .withElements(Collections.singletonList(BioBuzzElements.pollen(0.24, 0.0)));
+        FakeHardwareMap hardware = new VerityRobot(config, FieldConfig.standard(), scene).create();
+        FieldPhysics world = FieldPhysics.of(scene.elements(), scene.structures(),
+                FieldConfig.standard(), config);
+        hardware.setPhysics(world);
+        hardware.drive().setPose(Pose2d.ORIGIN);
+
+        hardware.advance(0.02);
+
+        assertEquals(0, world.elements().size(), "the ball should have left the field");
     }
 
     @Test
