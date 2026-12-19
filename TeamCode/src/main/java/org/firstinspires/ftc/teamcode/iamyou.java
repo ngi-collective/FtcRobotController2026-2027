@@ -1920,7 +1920,7 @@ public class iamyou extends LinearOpMode {
     // =====================================================================================================
     // FLYWHEEL (OUTTAKE)
     //
-    // One press turns the flywheel on, the next turns it off. While ON the hub's built-in velocity PIDF holds
+    // The flywheel is on exactly while the shoot trigger is held. While ON the hub's built-in velocity PIDF holds
     // FLYWHEEL_TARGET_TPS (encoder ticks per second) with shootCommand.VELOCITY_PIDF, the same gains every AUTO uses;
     // while OFF the motor is in power mode at 0 and coasts (FLOAT). Outtake only decides ON/OFF and READY.
     //
@@ -2041,39 +2041,21 @@ public class iamyou extends LinearOpMode {
     }
 
     /**
-     * Flywheel state carried between loops: the ON/OFF toggle and the READY timer. The speed itself is held by the
+     * Flywheel state carried between loops: whether it is ON and the READY timer. The speed itself is held by the
      * hub's velocity PIDF, so this only says what to command.
      */
     static class Outtake {
         private boolean on = false;
-        private boolean lastButton = false;
         private double readySeconds = 0.0;
 
         /**
-         * @param toggleButton true while the flywheel button is held; each new press flips ON/OFF
+         * @param held         true while the shoot trigger is held: ON exactly that long
          * @param measuredTps  flywheel encoder speed, ticks per second
          * @param dtSeconds    time since the previous loop
          * @return the speed to command, ticks per second; 0 means OFF (coast)
          */
-        double update(boolean toggleButton, double measuredTps, double dtSeconds) {
-            if (toggleButton && !lastButton) {
-                on = !on;
-            }
-            lastButton = toggleButton;
-            return commanded(measuredTps, dtSeconds);
-        }
-
-        /**
-         * Hold-to-run instead of a toggle: ON exactly while the button is held (the shoot trigger).
-         * @return the speed to command, ticks per second; 0 means OFF (coast)
-         */
         double updateHeld(boolean held, double measuredTps, double dtSeconds) {
             on = held;
-            lastButton = held;
-            return commanded(measuredTps, dtSeconds);
-        }
-
-        private double commanded(double measuredTps, double dtSeconds) {
             boolean close = on && Math.abs(FLYWHEEL_TARGET_TPS - measuredTps) <= FLYWHEEL_READY_TOLERANCE_TPS;
             readySeconds = close ? readySeconds + Math.max(0.0, finite(dtSeconds, 0.0)) : 0.0;
             return on ? FLYWHEEL_TARGET_TPS : 0.0;

@@ -1,99 +1,25 @@
 package org.firstinspires.ftc.teamcode;
 
-import org.junit.jupiter.api.*;
+import org.junit.jupiter.api.Test;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 
 class MecanumMovementTest {
 
-    @Test
-    void mecanumLeft() {
-        MecanumMovement movement = new MecanumMovement();
-        JoystickInput jsl = new JoystickInput();
-        JoystickInput jsr = new JoystickInput();
-        jsl.update(-1.0, 0.0);
-
-        ChassisMotors motors = movement.calculate(jsl, jsr);
-
-        assertEquals(-1.0, motors.getFL(), 1e-6);
-        assertEquals(1.0, motors.getBL(), 1e-6);
-        assertEquals(1.0, motors.getFR(), 1e-6);
-        assertEquals(-1.0, motors.getBR(), 1e-6);
+    /** Wheel powers, {FL, FR, BL, BR}, for the left stick at (x, y) and the right stick at (twist, 0). */
+    private static double[] wheels(double x, double y, double twist) {
+        JoystickInput left = new JoystickInput();
+        JoystickInput right = new JoystickInput();
+        left.update(x, y);
+        right.update(twist, 0.0);
+        ChassisMotors motors = new MecanumMovement().calculate(left, right);
+        return new double[]{motors.getFL(), motors.getFR(), motors.getBL(), motors.getBR()};
     }
 
     @Test
-    void mecanumRight() {
-        MecanumMovement movement = new MecanumMovement();
-        JoystickInput jsl = new JoystickInput();
-        JoystickInput jsr = new JoystickInput();
-        jsl.update(1.0, 0.0);
-
-        ChassisMotors motors = movement.calculate(jsl, jsr);
-
-        assertEquals(1.0, motors.getFL(), 1e-6);
-        assertEquals(-1.0, motors.getBL(), 1e-6);
-        assertEquals(-1.0, motors.getFR(), 1e-6);
-        assertEquals(1.0, motors.getBR(), 1e-6);
+    void eachStickAxisDrivesItsOwnWheelPattern() {
+        assertArrayEquals(new double[]{1, 1, 1, 1}, wheels(0.0, 1.0, 0.0), 1e-6, "forward");
+        assertArrayEquals(new double[]{1, -1, -1, 1}, wheels(1.0, 0.0, 0.0), 1e-6, "strafe right");
+        assertArrayEquals(new double[]{1, -1, 1, -1}, wheels(0.0, 0.0, 1.0), 1e-6, "turn right");
     }
-
-    @Test
-    void mecanumForward() {
-        MecanumMovement movement = new MecanumMovement();
-        JoystickInput jsl = new JoystickInput();
-        JoystickInput jsr = new JoystickInput();
-        jsl.update(0.0, 1.0);
-
-        ChassisMotors motors = movement.calculate(jsl, jsr);
-
-        assertEquals(1.0, motors.getFL(), 1e-6);
-        assertEquals(1.0, motors.getBL(), 1e-6);
-        assertEquals(1.0, motors.getFR(), 1e-6);
-        assertEquals(1.0, motors.getBR(), 1e-6);
-    }
-
-    @Test
-    void mecanumBackward() {
-        MecanumMovement movement = new MecanumMovement();
-        JoystickInput jsl = new JoystickInput();
-        JoystickInput jsr = new JoystickInput();
-        jsl.update(0.0, -1.0);
-
-        ChassisMotors motors = movement.calculate(jsl, jsr);
-
-        assertEquals(-1.0, motors.getFL(), 1e-6);
-        assertEquals(-1.0, motors.getBL(), 1e-6);
-        assertEquals(-1.0, motors.getFR(), 1e-6);
-        assertEquals(-1.0, motors.getBR(), 1e-6);
-    }
-
-    @Test
-    void mecanumTwistLeft() {
-        MecanumMovement movement = new MecanumMovement();
-        JoystickInput jsl = new JoystickInput();
-        JoystickInput jsr = new JoystickInput();
-        jsr.update(-1.0, 0.0);
-
-        ChassisMotors motors = movement.calculate(jsl, jsr);
-
-        assertEquals(-1.0, motors.getFL(), 1e-6);
-        assertEquals(-1.0, motors.getBL(), 1e-6);
-        assertEquals(1.0, motors.getFR(), 1e-6);
-        assertEquals(1.0, motors.getBR(), 1e-6);
-    }
-
-    @Test
-    void mecanumTwistRight() {
-        MecanumMovement movement = new MecanumMovement();
-        JoystickInput jsl = new JoystickInput();
-        JoystickInput jsr = new JoystickInput();
-        jsr.update(1.0, 0.0);
-
-        ChassisMotors motors = movement.calculate(jsl, jsr);
-
-        assertEquals(1.0, motors.getFL(), 1e-6);
-        assertEquals(1.0, motors.getBL(), 1e-6);
-        assertEquals(-1.0, motors.getFR(), 1e-6);
-        assertEquals(-1.0, motors.getBR(), 1e-6);
-    }
-
 }

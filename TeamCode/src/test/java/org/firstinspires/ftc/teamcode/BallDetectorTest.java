@@ -15,7 +15,6 @@ import org.ngicollective.ftcsim.season.BioBuzzElements;
 import org.ngicollective.ftcsim.sim.Pose2d;
 
 import java.util.Arrays;
-import java.util.Collections;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -41,18 +40,10 @@ class BallDetectorTest {
     /** How close a computed bearing has to come, in radians. */
     private static final double BEARING_TOLERANCE = 0.02;
 
-    private static List<BallDetector.Detection> detect(GameElement ball) {
-        SimulatedScene scene = SimulatedScene.of().withElements(Collections.singletonList(ball));
-        return detect(scene);
-    }
-
-    private static List<BallDetector.Detection> detect(List<GameElement> balls) {
-        return detect(SimulatedScene.of().withElements(balls));
-    }
-
-    private static List<BallDetector.Detection> detect(SimulatedScene scene) {
+    private static List<BallDetector.Detection> detect(SimulatedCamera camera, GameElement... balls) {
+        SimulatedScene scene = SimulatedScene.of().withElements(Arrays.asList(balls));
         SyntheticFrame frame = new SyntheticFrame(LENS.width(), LENS.height());
-        new SceneFrameSource(scene, CAMERA).render(frame);
+        new SceneFrameSource(scene, camera).render(frame);
         return BallDetector.detect(frame.rgba(), frame.width(), frame.height(),
                 LENS.focalX(), LENS.focalY(), LENS.centreX(), LENS.centreY());
     }
@@ -68,48 +59,14 @@ class BallDetectorTest {
     }
 
     @Test
-    void aPollenBallIsYellowAndRangesToItsTrueDepth() {
-        GameElement pollen = BioBuzzElements.pollen(1.0, 0.0);
-
-        List<BallDetector.Detection> found = detect(pollen);
-        assertEquals(1, found.size(), "exactly the one ball in frame should be detected");
-        assertEquals(BallDetector.Kind.POLLEN, found.get(0).kind());
-        assertEquals(depthOf(pollen), found.get(0).rangeMetres(), RANGE_TOLERANCE);
-        assertEquals(bearingOf(pollen), found.get(0).bearingRadians(), BEARING_TOLERANCE);
-    }
-
-    @Test
-    void aRedNectarBallIsRedNectarAtItsTrueRange() {
-        GameElement nectar = BioBuzzElements.redNectar(1.2, -0.15);
-
-        List<BallDetector.Detection> found = detect(nectar);
-        assertEquals(1, found.size());
-        assertEquals(BallDetector.Kind.RED_NECTAR, found.get(0).kind());
-        assertEquals(depthOf(nectar), found.get(0).rangeMetres(), RANGE_TOLERANCE);
-        assertEquals(bearingOf(nectar), found.get(0).bearingRadians(), BEARING_TOLERANCE);
-    }
-
-    @Test
-    void aBlueNectarBallIsBlueNectarAtItsTrueRange() {
-        GameElement nectar = BioBuzzElements.blueNectar(0.9, 0.20);
-
-        List<BallDetector.Detection> found = detect(nectar);
-        assertEquals(1, found.size());
-        assertEquals(BallDetector.Kind.BLUE_NECTAR, found.get(0).kind());
-        assertEquals(depthOf(nectar), found.get(0).rangeMetres(), RANGE_TOLERANCE);
-        assertEquals(bearingOf(nectar), found.get(0).bearingRadians(), BEARING_TOLERANCE);
-    }
-
-    @Test
     void threeBallsAreEachClassifiedAndRanged() {
         GameElement pollen = BioBuzzElements.pollen(0.8, -0.25);
         GameElement red = BioBuzzElements.redNectar(1.3, 0.0);
         GameElement blue = BioBuzzElements.blueNectar(1.1, 0.30);
-        List<GameElement> balls = Arrays.asList(pollen, red, blue);
 
-        List<BallDetector.Detection> found = detect(balls);
+        List<BallDetector.Detection> found = detect(CAMERA, pollen, red, blue);
         assertEquals(3, found.size(), "three balls in frame, three detections");
-        for (GameElement ball : balls) {
+        for (GameElement ball : Arrays.asList(pollen, red, blue)) {
             BallDetector.Detection nearest = nearestTo(found, ball);
             assertEquals(expectedKind(ball), nearest.kind());
             assertEquals(depthOf(ball), nearest.rangeMetres(), RANGE_TOLERANCE);
@@ -125,11 +82,7 @@ class BallDetectorTest {
                 Pose3d.ofDegrees(new Vec3(0.16, 0.0, 0.25), 0.0, -10.0, 0.0));
         GameElement ball = BioBuzzElements.pollen(1.0, 0.20);
 
-        SimulatedScene scene = SimulatedScene.of().withElements(Collections.singletonList(ball));
-        SyntheticFrame frame = new SyntheticFrame(LENS.width(), LENS.height());
-        new SceneFrameSource(scene, camera).render(frame);
-        List<BallDetector.Detection> found = BallDetector.detect(frame.rgba(), frame.width(),
-                frame.height(), LENS.focalX(), LENS.focalY(), LENS.centreX(), LENS.centreY());
+        List<BallDetector.Detection> found = detect(camera, ball);
 
         assertEquals(1, found.size());
         LensMount mount = LensMount.of(0.16, 0.0, 0.25, 0.0, -10.0, 0.0);
