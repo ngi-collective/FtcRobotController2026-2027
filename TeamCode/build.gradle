@@ -52,4 +52,6 @@ tasks.withType(Test).configureEach {
     // failed whichever vision class its fork ran next: "multiple vision portals", or a range
     // read off the wrong camera. Which classes shared a fork changed run to run.
     forkEvery = 1
+    // The build cache (gradle.properties) restores compiled code after a clean; tests always run.
+    outputs.cacheIf { false }
 }
