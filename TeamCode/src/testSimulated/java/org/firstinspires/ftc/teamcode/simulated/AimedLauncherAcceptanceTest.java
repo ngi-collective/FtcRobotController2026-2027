@@ -201,6 +201,10 @@ public class AimedLauncherAcceptanceTest {
                         + lost,
                 matched(lost, TARGET_LOST, "no RED CELL in view"));
 
+        // The HIVE bounces off its stop for a while after the tip, and a CELL read mid-bounce sits
+        // centimetres low. Wait until it is at rest, as a driver driving round would.
+        advanceUntil(harness, 4.0, frame -> hiveAtRest(hardware));
+
         // Drive round. The newly raised CELL is RED SCORING, and it ranges just like the other one
         // did: the loop closes again on a target that did not exist a moment ago.
         hardware.drive().setPose(new Pose2d(SHOT_FROM_X, -firingSpot(config).y(),
@@ -211,10 +215,13 @@ public class AimedLauncherAcceptanceTest {
         assertTrue("the other CELL should be the raised one now: " + again,
                 matched(again, TARGET, BioBuzzField.RED_SCORING));
 
+        // Against the HIVE as it actually came to rest: the balls in the basket sometimes wedge it
+        // at 45-50 degrees instead of its 60 degree stop, which puts the CELL several cm lower.
         Matcher swapped = find(again, RANGE);
-        Vec3 scoring = clusterOrigin(BioBuzzField.RED_SCORING);
-        assertEquals("and it should range the same as the first one did, mirrored",
-                trueDistance, Double.parseDouble(swapped.group(1)), 0.05);
+        Vec3 scoring = restingClusterOrigin(scene, hardware, BioBuzzField.RED_SCORING);
+        assertEquals("and it should range off the tags where they are now",
+                Math.abs(scoring.y() - (-firingSpot(config).y() - muzzleForwardMetres())),
+                Double.parseDouble(swapped.group(1)), 0.05);
         assertEquals("at the height a raised CELL's opening sits at",
                 scoring.z(), Double.parseDouble(swapped.group(2)), 0.05);
 
@@ -241,9 +248,36 @@ public class AimedLauncherAcceptanceTest {
         throw new AssertionError("no cluster called " + cell);
     }
 
+    /** Where a cluster is with every HIVE at the angle the physics has it at now. */
+    private static Vec3 restingClusterOrigin(SimulatedScene scene, FakeHardwareMap hardware,
+                                             String cell) {
+        for (TagCluster cluster : scene.tipped(PivotState.anglesOf(hardware.physics().pivots()))
+                .clusters()) {
+            if (cluster.name().equals(cell)) {
+                return cluster.pose().position();
+            }
+        }
+        throw new AssertionError("no cluster called " + cell);
+    }
+
     /** How far ahead of the robot's centre a ball leaves, from the configuration. */
     private static double muzzleForwardMetres() {
         return SimConfigFiles.robot("verity").launchers().get("flywheel").mouth().forwardMetres();
+    }
+
+    private static double lastRedAngle = Double.NaN;
+
+    /** Whether the red HIVE moved less than a twentieth of a degree since the last tick. */
+    private static boolean hiveAtRest(FakeHardwareMap hardware) {
+        for (PivotState pivot : hardware.physics().pivots()) {
+            if (pivot.structureName().equals(BioBuzzHive.RED)) {
+                double angle = pivot.angleRadians();
+                boolean still = Math.abs(angle - lastRedAngle) < Math.toRadians(0.05);
+                lastRedAngle = angle;
+                return still;
+            }
+        }
+        return false;
     }
 
     /** Whether the red HIVE has swung all the way to its other stop. */
