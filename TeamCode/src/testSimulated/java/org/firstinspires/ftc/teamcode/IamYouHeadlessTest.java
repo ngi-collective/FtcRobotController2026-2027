@@ -154,9 +154,9 @@ public class IamYouHeadlessTest {
         await(() -> harness.lastTelemetry().stream().anyMatch(line -> line.startsWith("Aim : ")),
                 () -> "the OpMode never reached its main loop; last telemetry was " + harness.lastTelemetry());
 
-        // About 0.9 m short of red's raised CELL, back to it and fifteen degrees clockwise of it, well inside the
-        // 0.46-2 m band the rear, 45-degree camera frames the cluster in.
-        hardware.drive().setPose(new Pose2d(-0.324, -1.30, Math.toRadians(255.0)));
+        // About 0.9 m short of red's raised CELL, facing it and fifteen degrees clockwise of it, well inside the
+        // 0.46-2 m band the forward, 45-degree camera frames the cluster in.
+        hardware.drive().setPose(new Pose2d(-0.324, -1.30, Math.toRadians(75.0)));
         // Shoot held on the right trigger (flywheel on), and X pressed and let go to turn the aimer on.
         harness.gamepad1().right_trigger = 1.0f;
         setX(true);
@@ -170,10 +170,9 @@ public class IamYouHeadlessTest {
         }
 
         assertTrue(aimSettled(), "the aimer never settled; last telemetry was " + harness.lastTelemetry());
-        // Red's raised CELL is at x = -0.324 on the HIVE's centre line, so on target is the back facing straight
-        // down +Y: heading 270.
-        assertEquals(0.0, Math.IEEEremainder(hardware.drive().pose().headingDegrees() - 270.0, 360.0),
-                CellAimer.READY_DEGREES, "the back should point at the raised CELL");
+        // Red's raised CELL is at x = -0.324 on the HIVE's centre line, so on target is facing straight down +Y.
+        assertEquals(90.0, hardware.drive().pose().headingDegrees(), CellAimer.READY_DEGREES,
+                "the nose should point at the raised CELL");
     }
 
     private boolean aimSettled() {

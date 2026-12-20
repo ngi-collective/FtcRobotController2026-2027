@@ -35,8 +35,9 @@ public class Constants {
         c.backRightDirection.set(DcMotorSimple.Direction.FORWARD);
     });
     // The simulated robot mirrors this: robot-config/*.json mounts its pods at these offsets
-    // (xPodLeftMetres, yPodForwardMetres) with the strafe pod reversed, and mirrors the right-side
-    // drive motors to match drivetrainConfig. Change one, change the other.
+    // (xPodLeftMetres, yPodForwardMetres) with the same pod directions, and mirrors the left-side
+    // drive motors to match drivetrainConfig. Change one, change the other: a mismatch makes every
+    // Pedro AUTO shake and turn the wrong way in the sim.
     public static PinpointConfig localizerConfig = new PinpointConfig(c -> {
         c.name.set("pinpoint");
         c.podType.set(GoBildaPinpointDriver.GoBildaOdometryPods.goBILDA_4_BAR_POD);

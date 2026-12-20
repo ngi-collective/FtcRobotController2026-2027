@@ -62,11 +62,11 @@ public class DriveHardware {
         DcMotorEx bl = hardwareMap.get(DcMotorEx.class, BL_NAME);
         DcMotorEx br = hardwareMap.get(DcMotorEx.class, BR_NAME);
 
-        // The right-side motors are the mirrored ones, as in pedroPathing's Constants.
-        fl.setDirection(DcMotor.Direction.FORWARD);
-        bl.setDirection(DcMotor.Direction.FORWARD);
-        fr.setDirection(DcMotor.Direction.REVERSE);
-        br.setDirection(DcMotor.Direction.REVERSE);
+        // Read from Constants, which the Mecanum Tuner measured on the robot, so they cannot drift.
+        fl.setDirection(Constants.drivetrainConfig.frontLeftDirection.get());
+        bl.setDirection(Constants.drivetrainConfig.backLeftDirection.get());
+        fr.setDirection(Constants.drivetrainConfig.frontRightDirection.get());
+        br.setDirection(Constants.drivetrainConfig.backRightDirection.get());
 
         return new DriveHardware(fl, fr, bl, br);
     }
