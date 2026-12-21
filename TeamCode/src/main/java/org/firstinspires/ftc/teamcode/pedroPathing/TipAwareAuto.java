@@ -8,14 +8,10 @@ import static com.pedropathing.ivy.groups.Groups.sequential;
 import static com.pedropathing.ivy.pedro.PedroCommands.follow;
 import static org.firstinspires.ftc.teamcode.IntakeCommands.startIntake;
 import static org.firstinspires.ftc.teamcode.IntakeCommands.stopIntake;
-import static org.firstinspires.ftc.teamcode.pedroPathing.AllianceAuto.AT_FLOWER;
 import static org.firstinspires.ftc.teamcode.pedroPathing.AllianceAuto.FLOWER_DWELL_MS;
 import static org.firstinspires.ftc.teamcode.pedroPathing.AllianceAuto.FRONT_START;
 import static org.firstinspires.ftc.teamcode.pedroPathing.AllianceAuto.FRONT_WALL_SHOT;
-import static org.firstinspires.ftc.teamcode.pedroPathing.AllianceAuto.GARDEN_END;
-import static org.firstinspires.ftc.teamcode.pedroPathing.AllianceAuto.GARDEN_ENTRY;
 import static org.firstinspires.ftc.teamcode.pedroPathing.AllianceAuto.METRES_PER_INCH;
-import static org.firstinspires.ftc.teamcode.pedroPathing.AllianceAuto.PARK;
 import static org.firstinspires.ftc.teamcode.pedroPathing.AllianceAuto.PATH_TIMEOUT_MS;
 import static org.firstinspires.ftc.teamcode.pedroPathing.AllianceAuto.PRELOAD_RIGHT_DELAY_MS;
 import static org.firstinspires.ftc.teamcode.pedroPathing.AllianceAuto.REAR_CLEAR;
@@ -58,9 +54,10 @@ import java.util.List;
  *
  * <p>Two shooting spots, one each side of the HIVE: {@link AllianceAuto#SHOOT} on the audience
  * side (for red; blue's are turned half a turn, so "front" is the side its default raised CELL
- * faces) and {@link AllianceAuto#REAR_START}, against the rear wall, behind it. The camera reads
- * which side the raised CELL faces through INIT ({@link RaisedCellWatch}), and the robot commits
- * at START. Before every shot it looks again, and if the CELL has turned away &mdash; a TIP,
+ * faces) and {@link AllianceAuto#REAR_START}, against the rear wall, behind it. At START the
+ * raised CELL faces the front, the match-start arrangement, and the selected OpMode says where the
+ * robot starts, so the camera is not read during INIT. Before every shot it looks
+ * ({@link RaisedCellWatch}), and if the CELL has turned away &mdash; a TIP,
  * ours or anyone's &mdash; it drives round to the other side when at least
  * {@link #SWITCH_SIDES_MIN_REMAINING_MS} of the AUTO is left, and otherwise parks without
  * shooting at a CELL that scores nothing. A dead camera never turns the robot round: with no
@@ -189,35 +186,27 @@ public abstract class TipAwareAuto extends LinearOpMode {
         follower.setPose(here);
         follower.update();
 
+        // The camera is only for the looks before each shot: which side the raised CELL faces at
+        // START is the match-start arrangement, and the selected OpMode says where we start.
+        // Detection is heavy work for the Control Hub and slows every loop the follower runs.
         camera = openCamera();
+        detect(false);
         watch = new RaisedCellWatch(now());
 
-        // Read through INIT, so START costs no time; what counts is the last half-second of it.
-        while (opModeInInit()) {
-            look();
-            RaisedCellWatch.Reading reading = watch.reading(now());
-            telemetry.addData("start on", "x %.1f  y %.1f  heading %.0f (Pedro inches)",
-                    here.x(), here.y(), Math.toDegrees(here.heading()));
-            telemetry.addData("dashboard", "x %.3f  y %.3f  heading %.0f (metres)",
-                    (here.x() - 72.0) * METRES_PER_INCH, (here.y() - 72.0) * METRES_PER_INCH,
-                    Math.toDegrees(here.heading()));
-            telemetry.addData("camera", describe(reading));
-            telemetry.addData("plan", "shoot from the %s",
-                    sideName(raisedFrontFrom(reading, defaultRaisedFront())));
-            telemetry.update();
-            idle();
-        }
+        telemetry.addData("start on", "x %.1f  y %.1f  heading %.0f (Pedro inches)",
+                here.x(), here.y(), Math.toDegrees(here.heading()));
+        telemetry.addData("dashboard", "x %.3f  y %.3f  heading %.0f (metres)",
+                (here.x() - 72.0) * METRES_PER_INCH, (here.y() - 72.0) * METRES_PER_INCH,
+                Math.toDegrees(here.heading()));
+        telemetry.addData("plan", "shoot from the %s", sideName(raisedFront));
+        telemetry.update();
+        waitForStart();
         if (!opModeIsActive()) {
             closeCamera();
             return;
         }
         sinceStart = new ElapsedTime();
-        // Detection is heavy work for the Control Hub and slows every loop the follower runs, so
-        // after START it runs only for the looks before a shot.
-        detect(false);
-        RaisedCellWatch.Reading atStart = watch.reading(now());
-        raisedFront = raisedFrontFrom(atStart, defaultRaisedFront());
-        decision = describe(atStart) + " at START";
+        decision = "match-start arrangement";
 
         runRoutine();
 
@@ -238,7 +227,11 @@ public abstract class TipAwareAuto extends LinearOpMode {
                 long wait = (long) PRELOAD_RIGHT_DELAY_MS - (AUTO_MS - remainingMs());
                 if (wait > 0) {
                     mark("waiting until 15 s");
-                    run(waitMs(wait));
+                    // Wait pressed against the wall: held at the end of the drive round, it
+                    // wobbled against the wall for the whole wait.
+                    run(AllianceAuto.settleAt(follower, wallShot()));
+                    run(waitMs(Math.max(0, (long) PRELOAD_RIGHT_DELAY_MS
+                            - (AUTO_MS - remainingMs()))));
                 }
             }
             lookAndShoot("shooting the pre-loads");
@@ -328,44 +321,29 @@ public abstract class TipAwareAuto extends LinearOpMode {
 
     /** From the front shooting spot: the GARDEN's line of POLLEN, and back. */
     private void collectFromGarden() {
-        Pose gardenEntry = pose(alliance, GARDEN_ENTRY);
-        Pose gardenEnd = pose(alliance, GARDEN_END);
-        Pose clearOfWall = alliance.of(30, 22, 180);
-        Pose shoot = pose(alliance, SHOOT);
-
         mark("sweeping the GARDEN");
-        drive(Paths.curve(here, alliance.of(56, 30, 0), alliance.of(34, 26, 0), gardenEntry)
-                .linear(here, gardenEntry));
+        drive(AllianceAuto.toGarden(alliance, here));
         run(startIntake(intake, intakeServoLeft, intakeServoRight));
-        drive(Paths.line(gardenEntry, gardenEnd).constant(gardenEntry),
-                AllianceAuto.SWEEP_TIMEOUT_MS);
+        drive(AllianceAuto.sweepGarden(alliance), AllianceAuto.SWEEP_TIMEOUT_MS);
         run(stopIntake(intake, intakeServoLeft, intakeServoRight));
 
         mark("returning to shoot");
-        // Straight up off the audience wall before turning: turning needs 10.9 in of room and
-        // the sweep ends with the chassis's centre 8 in off it.
-        drive(Paths.line(gardenEnd, clearOfWall).constant(gardenEnd));
-        drive(Paths.curve(clearOfWall, alliance.of(50, 28, 0), shoot)
-                .linear(clearOfWall, shoot));
-        arrive(true, shoot);
+        drive(AllianceAuto.gardenToClear(alliance));
+        drive(AllianceAuto.clearToShot(alliance));
+        arrive(true, pose(alliance, SHOOT));
     }
 
     /** From the front shooting spot: the alliance-wall FLOWER's retrieval opening, and back. */
     private void collectFromFlower() {
-        Pose atFlower = pose(alliance, AT_FLOWER);
-        Pose shoot = pose(alliance, SHOOT);
-
         mark("collecting from the FLOWER");
-        drive(Paths.curve(here, alliance.of(44, 26, 0), alliance.of(30, 44, 0), atFlower)
-                .linear(here, atFlower));
+        drive(AllianceAuto.toFlower(alliance, here));
         run(startIntake(intake, intakeServoLeft, intakeServoRight));
         run(waitMs(FLOWER_DWELL_MS));
         run(stopIntake(intake, intakeServoLeft, intakeServoRight));
 
         mark("returning to shoot");
-        drive(Paths.curve(atFlower, alliance.of(30, 44, 0), alliance.of(44, 26, 0), shoot)
-                .linear(atFlower, shoot));
-        arrive(true, shoot);
+        drive(AllianceAuto.flowerToShot(alliance));
+        arrive(true, pose(alliance, SHOOT));
     }
 
     /** From whichever shooting spot the robot is at, round the HIVE to the other one. */
@@ -392,17 +370,14 @@ public abstract class TipAwareAuto extends LinearOpMode {
         }
     }
 
+    /** The half of the LOADING ZONE nearer where this OpMode started, from either side. */
     private void park() {
+        // Nothing is looked at after this, and a streaming camera slows every follower loop.
+        closeCamera();
         mark("parking in the LOADING ZONE");
-        Pose park = pose(alliance, AllianceAuto.PARK_APPROACH);
-        if (atFront) {
-            drive(Paths.curve(here, alliance.of(30, 30, 0), alliance.of(20, 90, 0), park)
-                    .constant(here), AllianceAuto.PARK_TIMEOUT_MS);
-        } else {
-            drive(Paths.curve(here, alliance.of(62, 120, 0), alliance.of(30, 112, 0), park)
-                    .constant(here), AllianceAuto.PARK_TIMEOUT_MS);
-        }
-        run(AllianceAuto.turnTo(follower, pose(alliance, PARK)));
+        boolean left = startSpot == Start.FRONT;
+        drive(AllianceAuto.toPark(alliance, here, atFront, left), AllianceAuto.PARK_TIMEOUT_MS);
+        run(AllianceAuto.turnTo(follower, AllianceAuto.parkSpot(alliance, left)));
     }
 
     /** Straight off the rear wall first, so the turn happens away from it and the FLOWER. */
@@ -475,31 +450,8 @@ public abstract class TipAwareAuto extends LinearOpMode {
     private void closeCamera() {
         if (camera != null) {
             camera.close();
+            camera = null;
         }
-    }
-
-    /**
-     * The side the raised CELL faces, given a reading taken from where the robot stands.
-     *
-     * @param otherwise what to believe if the camera has nothing to say
-     */
-    private boolean raisedFrontFrom(RaisedCellWatch.Reading reading, boolean otherwise) {
-        switch (reading) {
-            case FACING:
-                return atFront;
-            case BEHIND:
-                return !atFront;
-            default:
-                return otherwise;
-        }
-    }
-
-    /**
-     * At the start of a match the raised CELL faces the front for both alliances: red's audience
-     * CELL and blue's rear one, which is the same spot turned half a turn.
-     */
-    private static boolean defaultRaisedFront() {
-        return true;
     }
 
     private String describe(RaisedCellWatch.Reading reading) {

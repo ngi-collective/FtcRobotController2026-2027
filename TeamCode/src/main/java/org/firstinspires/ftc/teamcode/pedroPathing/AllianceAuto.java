@@ -20,19 +20,19 @@ import com.qualcomm.robotcore.eventloop.opmode.LinearOpMode;
 import com.qualcomm.robotcore.hardware.CRServo;
 import com.qualcomm.robotcore.hardware.DcMotorEx;
 import com.qualcomm.robotcore.hardware.DcMotorSimple;
+import com.qualcomm.robotcore.util.ElapsedTime;
 
 import org.firstinspires.ftc.teamcode.iamyou;
 import org.firstinspires.ftc.teamcode.shootCommand;
 
-import java.util.ArrayList;
-import java.util.List;
-
 /**
- * The AUTOs all four starts share. {@link Routine#FULL}: shoot the pre-loads, sweep the alliance's
- * GARDEN along its length, shoot again, then PARK in the LOADING ZONE. One collection per shot,
- * and the FLOWER trip that would come next does not fit in 30 s, so it is left out. {@link Routine#PRELOAD_AND_PARK}: shoot the
- * pre-loads and PARK; a Right start waits 15 s first. {@link Routine#PARK}: PARK at once, without
- * shooting. The OpMode ends when the routine does.
+ * OpModes 1&ndash;3 of {@code Auto.md}. {@link Routine#FULL}: shoot the pre-loads, then the GARDEN
+ * and the alliance-wall FLOWER one at a time, each followed by a shot and each only if it, its
+ * shot and the PARK still fit in the 30 s ({@link #GARDEN_TRIP_MS}, {@link #FLOWER_TRIP_MS},
+ * {@link #PARK_MS}); then PARK. {@link Routine#PRELOAD_AND_PARK}: shoot the pre-loads from where
+ * the robot was set down and PARK; a Right start waits 15 s first. {@link Routine#PARK}: PARK at
+ * once, without shooting. Every routine PARKs in the half of the LOADING ZONE nearer its start,
+ * intake facing away from it. The OpMode ends when the routine does.
  *
  * <h2>Frame</h2>
  *
@@ -123,17 +123,23 @@ public abstract class AllianceAuto extends LinearOpMode {
     static final double[] REAR_CLEAR = {40.0, 116.0, 270.0};
 
     /**
-     * Facing the red wall at the GARDEN's open end, side 2 in off the audience wall.
+     * Where the GARDEN sweep starts: up off the audience wall, intake angled 20 degrees toward it.
      *
-     * <p>The sweep drives forward along the line of POLLEN. The chassis is wider than the sim's
-     * intake (15 in against 11), so a centred intake running beside a wall cannot reach a ball's
-     * centre: here the line sits under the chassis's left 3 in, and is collected only if the real
-     * intake spans that far.</p>
+     * <p>The POLLEN sit in a line against the audience wall from the corner (centres y 2.9, x
+     * 2.9&ndash;11.3) and the intake does not reach the chassis's outer edge, so driving
+     * straight along the wall would pass the line under the bumper. Angled toward the wall, the
+     * line runs into the intake instead (Auto.md, Collecting).</p>
      */
-    static final double[] GARDEN_ENTRY = {28.0, 8, 180.0};
+    static final double[] GARDEN_ENTRY = {30.0, 18.0, 200.0};
 
-    /** Driven forward along the line until the bumper is an inch off the red wall. */
-    static final double[] GARDEN_END = {10.4, 8, 180.0};
+    /**
+     * Where the sweep ends, still angled: the nearest bumper corner 0.3 in off the audience wall
+     * and the nose 0.5 in off the red wall.
+     */
+    static final double[] GARDEN_END = {12.0, 11.5, 200.0};
+
+    /** Backed off the GARDEN far enough to turn round toward {@link #SHOOT}. */
+    static final double[] GARDEN_CLEAR = {30.0, 24.0, 200.0};
 
     /**
      * Facing the red-wall FLOWER, bumper half an inch off its rings.
@@ -147,21 +153,15 @@ public abstract class AllianceAuto extends LinearOpMode {
     static final double FLOWER_DWELL_MS = 1500.0;
 
     /**
-     * Where the drive to the LOADING ZONE ends, half the chassis inside it. The robot keeps the
-     * heading it shot with (along or against the wall) and only turns in place at the end, a
-     * quarter turn: turning while crossing the field slowed the path until it timed out short, and
-     * a half turn in place took longer than the AUTO had left.
+     * PARK for a Left start: the audience half of the LOADING ZONE (y 96&ndash;120), side an inch
+     * off the red wall, intake facing away from the start, toward the rear wall (Auto.md, PARK).
      */
-    static final double[] PARK_APPROACH = {14.0, 108.0, 90.0};
+    static final double[] PARK_LEFT = {10.0, 104.0, 90.0};
 
-    /**
-     * The final PARK: the same spot turned in place, intake facing away from the alliance wall and
-     * so from the drivers behind it, so the robot drives straight out at the start of TELEOP.
-     * Centre 12.5 in off the wall leaves the 10.9 in a turn in place needs.
-     */
-    static final double[] PARK = {14.0, 108.0, 0.0};
+    /** PARK for a Right start: the rear half, intake facing away from it, toward the audience. */
+    static final double[] PARK_RIGHT = {10.0, 112.0, 270.0};
 
-    /** Longest the turn to {@link #PARK} may take, in milliseconds. */
+    /** Longest the final heading correction at PARK may take, in milliseconds. */
     static final long TURN_MAX_MS = 2000;
 
     /** Holds a pose until the heading is within 5 degrees of it, or {@link #TURN_MAX_MS}. */
@@ -208,6 +208,21 @@ public abstract class AllianceAuto extends LinearOpMode {
      */
     static final double PARK_TIMEOUT_MS = 8000.0;
 
+    /** An AUTO is 30 s; every trip is timed against this from START. */
+    static final long AUTO_MS = 30_000;
+
+    /**
+     * One GARDEN trip from {@link #SHOOT}: there, the sweep, back, settle and shoot, in
+     * milliseconds, rounded up from the sim.
+     */
+    static final long GARDEN_TRIP_MS = 14_000;
+
+    /** The same for the FLOWER: there, {@link #FLOWER_DWELL_MS} of intake, back, settle, shoot. */
+    static final long FLOWER_TRIP_MS = 14_000;
+
+    /** From {@link #SHOOT} to the LOADING ZONE, in milliseconds, rounded up from the sim. */
+    static final long PARK_MS = 5_000;
+
     /** Close enough to a shooting spot to shoot from, in inches. */
     static final double SETTLED_INCHES = 0.75;
 
@@ -226,21 +241,10 @@ public abstract class AllianceAuto extends LinearOpMode {
 
     static final double METRES_PER_INCH = 0.0254;
 
+    private final PoseFactory alliance;
     private final Start startSpot;
     private final Routine routine;
     private final Pose start;
-    private final Path leaveRearWall;
-    private final Path aroundHive;
-    private final Path toGarden;
-    private final Path sweepGarden;
-    private final Path gardenToClear;
-    private final Path clearToShot;
-    private final Pose firstShot;
-    private final boolean firstShotFront;
-    private final Pose frontWallShot;
-    private final Pose rearWallShot;
-    private final Path toLoadingZone;
-    private final Pose finalPark;
 
     private Follower follower;
     private DcMotorEx flywheel;
@@ -248,9 +252,9 @@ public abstract class AllianceAuto extends LinearOpMode {
     private CRServo staging;
     private CRServo intakeServoLeft;
     private CRServo intakeServoRight;
+    private ElapsedTime sinceStart;
 
-    private volatile String step = "waiting for START";
-    private volatile boolean finished;
+    private String step = "waiting for START";
 
     /**
      * @param alliance {@link #RED} or {@link #BLUE}
@@ -258,104 +262,144 @@ public abstract class AllianceAuto extends LinearOpMode {
      * @param routine what it does
      */
     protected AllianceAuto(PoseFactory alliance, Start startSpot, Routine routine) {
+        this.alliance = alliance;
         this.startSpot = startSpot;
         this.routine = routine;
-        Pose frontStart = pose(alliance, FRONT_START);
-        Pose shoot = pose(alliance, SHOOT);
-        Pose rearStart = pose(alliance, REAR_START);
-        Pose rearClear = pose(alliance, REAR_CLEAR);
-        Pose gardenEntry = pose(alliance, GARDEN_ENTRY);
-        Pose gardenEnd = pose(alliance, GARDEN_END);
-        Pose clearOfWall = alliance.of(30, 22, 180);
-        Pose park = pose(alliance, PARK_APPROACH);
-        finalPark = pose(alliance, PARK);
-
-        start = startSpot == Start.FACING_RAISED_CELL ? frontStart : rearStart;
-        // A pre-load routine shoots from wherever it was set down.
-        firstShot = routine == Routine.PRELOAD_AND_PARK ? start
-                : startSpot == Start.FACING_RAISED_CELL ? frontStart : shoot;
-        firstShotFront = firstShot != rearStart;
-        frontWallShot = pose(alliance, FRONT_WALL_SHOT);
-        rearWallShot = pose(alliance, REAR_WALL_SHOT);
-        // A pre-load or park-only routine parks from where it was set down.
-        Pose lastShot = routine == Routine.FULL ? shoot : start;
-
-        // Straight off the rear wall first, so the turn happens away from it and the FLOWER.
-        leaveRearWall = Paths.curve(rearStart, alliance.of(62, 124, 0), rearClear)
-                .constant(rearStart);
-        // Down the red wall side at x 26, well left of the frame, turning to face the HIVE.
-        aroundHive = Paths.curve(rearClear, alliance.of(26, 100, 0), alliance.of(26, 30, 0), shoot)
-                .linear(rearClear, shoot);
-        // Up off the wall to turn round, then back down to it beside the line of POLLEN.
-        toGarden = Paths.curve(firstShot, alliance.of(56, 30, 0), alliance.of(34, 26, 0), gardenEntry)
-                .linear(firstShot, gardenEntry);
-        sweepGarden = Paths.line(gardenEntry, gardenEnd).constant(gardenEntry);
-        // Straight up off the audience wall before turning: turning needs 10.9 in of room and the
-        // sweep ends with the chassis's centre 8 in off it.
-        gardenToClear = Paths.line(gardenEnd, clearOfWall).constant(gardenEnd);
-        clearToShot = Paths.curve(clearOfWall, alliance.of(50, 28, 0), shoot)
-                .linear(clearOfWall, shoot);
-        // Out to x 30 before climbing past the FLOWER and the HIVE frame. From the rear wall:
-        // straight off it first, then across behind the frame to the LOADING ZONE.
-        toLoadingZone = lastShot == rearStart
-                ? Paths.curve(rearStart, alliance.of(62, 120, 0), alliance.of(30, 112, 0), park)
-                        .constant(rearStart)
-                : Paths.curve(lastShot, alliance.of(30, 30, 0), alliance.of(20, 90, 0), park)
-                        .constant(lastShot);
+        start = pose(alliance, startSpot == Start.FACING_RAISED_CELL ? FRONT_START : REAR_START);
     }
 
     static Pose pose(PoseFactory alliance, double[] red) {
         return alliance.of(red[0], red[1], red[2]);
     }
 
-    public Command autoRoutine() {
-        List<Command> steps = new ArrayList<>();
-        if (routine == Routine.PRELOAD_AND_PARK && startSpot == Start.BEHIND_LOWERED_CELL) {
-            steps.add(mark("waiting 15 s"));
-            steps.add(waitMs(PRELOAD_RIGHT_DELAY_MS));
+    private void runRoutine() {
+        boolean left = startSpot == Start.FACING_RAISED_CELL;
+        if (routine == Routine.PRELOAD_AND_PARK && !left) {
+            mark("waiting 15 s");
+            run(waitMs(PRELOAD_RIGHT_DELAY_MS));
         }
-        if (routine == Routine.FULL && startSpot == Start.BEHIND_LOWERED_CELL) {
-            steps.add(mark("driving round the HIVE"));
-            steps.add(drive(leaveRearWall));
-            steps.add(drive(aroundHive, AROUND_HIVE_TIMEOUT_MS));
+        if (routine == Routine.FULL && !left) {
+            mark("driving round the HIVE");
+            Pose rearClear = pose(alliance, REAR_CLEAR);
+            Pose shoot = pose(alliance, SHOOT);
+            // Straight off the rear wall first, so the turn happens away from it and the FLOWER,
+            // then down the red wall side at x 26, well left of the frame, turning to face the HIVE.
+            drive(Paths.curve(start, alliance.of(62, 124, 0), rearClear).constant(start));
+            drive(Paths.curve(rearClear, alliance.of(26, 100, 0), alliance.of(26, 30, 0), shoot)
+                    .linear(rearClear, shoot), AROUND_HIVE_TIMEOUT_MS);
         }
+        // A pre-load or park-only routine shoots and parks from where it was set down.
+        boolean front = left || routine == Routine.FULL;
         if (routine != Routine.PARK) {
-            steps.add(mark("shooting the pre-loads"));
-            steps.add(shoot(firstShotFront));
+            mark("shooting the pre-loads");
+            shoot(front);
         }
         if (routine == Routine.FULL) {
-            addCollectAndShoot(steps);
+            // One collection per shot, each only if it, its shot and the PARK still fit.
+            if (fits(GARDEN_TRIP_MS)) {
+                collectFromGarden();
+                mark("shooting the GARDEN's POLLEN");
+                shoot(true);
+            }
+            if (fits(FLOWER_TRIP_MS)) {
+                collectFromFlower();
+                mark("shooting the FLOWER's POLLEN");
+                shoot(true);
+            }
         }
-        steps.add(mark("parking in the LOADING ZONE"));
-        steps.add(drive(toLoadingZone, PARK_TIMEOUT_MS));
-        steps.add(turnTo(follower, finalPark));
-        steps.add(instant(() -> {
-            step = "done";
-            finished = true;
-        }));
-        return sequential(steps.toArray(new Command[0]));
+        mark("parking in the LOADING ZONE");
+        Pose here = front ? pose(alliance, SHOOT) : start;
+        drive(toPark(alliance, here, front, left), PARK_TIMEOUT_MS);
+        run(turnTo(follower, parkSpot(alliance, left)));
+        step = "done";
     }
 
-    /** The GARDEN sweep and the second shot, ending back at {@link #SHOOT}. */
-    private void addCollectAndShoot(List<Command> steps) {
-        steps.add(mark("sweeping the GARDEN"));
-        steps.add(drive(toGarden));
-        steps.add(startIntake(intake, intakeServoLeft, intakeServoRight));
-        steps.add(drive(sweepGarden, SWEEP_TIMEOUT_MS));
-        steps.add(stopIntake(intake, intakeServoLeft, intakeServoRight));
-        steps.add(mark("returning to shoot"));
-        steps.add(drive(gardenToClear));
-        steps.add(drive(clearToShot));
-        steps.add(mark("shooting the GARDEN's POLLEN"));
-        steps.add(shoot(true));
+    /** From {@link #SHOOT}: the GARDEN's line of POLLEN, angled toward the wall, and back. */
+    private void collectFromGarden() {
+        mark("sweeping the GARDEN");
+        drive(toGarden(alliance, pose(alliance, SHOOT)));
+        run(startIntake(intake, intakeServoLeft, intakeServoRight));
+        drive(sweepGarden(alliance), SWEEP_TIMEOUT_MS);
+        run(stopIntake(intake, intakeServoLeft, intakeServoRight));
+        mark("returning to shoot");
+        drive(gardenToClear(alliance));
+        drive(clearToShot(alliance));
     }
 
-    /** Settles pressed against the wall on that side, then shoots. */
-    private Command shoot(boolean front) {
-        return sequential(settleAt(follower, front ? frontWallShot : rearWallShot),
-                new shootCommand(flywheel, staging));
+    /** From {@link #SHOOT}: the alliance-wall FLOWER's retrieval opening, and back. */
+    private void collectFromFlower() {
+        mark("collecting from the FLOWER");
+        drive(toFlower(alliance, pose(alliance, SHOOT)));
+        run(startIntake(intake, intakeServoLeft, intakeServoRight));
+        run(waitMs(FLOWER_DWELL_MS));
+        run(stopIntake(intake, intakeServoLeft, intakeServoRight));
+        mark("returning to shoot");
+        drive(flowerToShot(alliance));
     }
 
+    /** Whether a trip of that length, its shot and the PARK after it still fit in the AUTO. */
+    private boolean fits(long tripMs) {
+        return AUTO_MS - (long) sinceStart.milliseconds() >= tripMs + PARK_MS;
+    }
+
+    // The legs both AUTO classes drive, in red's numbers through the alliance's PoseFactory.
+
+    /** Up off the wall to turn round, then back down toward the GARDEN, angled at the wall. */
+    static Path toGarden(PoseFactory alliance, Pose from) {
+        Pose entry = pose(alliance, GARDEN_ENTRY);
+        return Paths.curve(from, alliance.of(56, 30, 0), alliance.of(36, 28, 0), entry)
+                .linear(from, entry);
+    }
+
+    static Path sweepGarden(PoseFactory alliance) {
+        Pose entry = pose(alliance, GARDEN_ENTRY);
+        return Paths.line(entry, pose(alliance, GARDEN_END)).constant(entry);
+    }
+
+    /** Straight back off both walls before turning: the sweep ends in the corner. */
+    static Path gardenToClear(PoseFactory alliance) {
+        Pose end = pose(alliance, GARDEN_END);
+        return Paths.line(end, pose(alliance, GARDEN_CLEAR)).constant(end);
+    }
+
+    static Path clearToShot(PoseFactory alliance) {
+        Pose clear = pose(alliance, GARDEN_CLEAR);
+        Pose shoot = pose(alliance, SHOOT);
+        return Paths.curve(clear, alliance.of(50, 28, 0), shoot).linear(clear, shoot);
+    }
+
+    static Path toFlower(PoseFactory alliance, Pose from) {
+        Pose atFlower = pose(alliance, AT_FLOWER);
+        return Paths.curve(from, alliance.of(44, 26, 0), alliance.of(30, 44, 0), atFlower)
+                .linear(from, atFlower);
+    }
+
+    static Path flowerToShot(PoseFactory alliance) {
+        Pose atFlower = pose(alliance, AT_FLOWER);
+        Pose shoot = pose(alliance, SHOOT);
+        return Paths.curve(atFlower, alliance.of(30, 44, 0), alliance.of(44, 26, 0), shoot)
+                .linear(atFlower, shoot);
+    }
+
+    /** {@link #PARK_LEFT} or {@link #PARK_RIGHT}: the half of the zone nearer the start. */
+    static Pose parkSpot(PoseFactory alliance, boolean leftStart) {
+        return pose(alliance, leftStart ? PARK_LEFT : PARK_RIGHT);
+    }
+
+    /**
+     * To the PARK spot from a shot on either side. From the audience side: out to x 30 before
+     * climbing past the FLOWER and the HIVE frame. From the rear wall: straight off it, then
+     * across behind the frame. Any turn is finished by 80% of the way, before the last stretch
+     * beside the red wall where there is no room to turn.
+     */
+    static Path toPark(PoseFactory alliance, Pose from, boolean fromFront, boolean leftStart) {
+        Pose park = parkSpot(alliance, leftStart);
+        Path path = fromFront
+                ? Paths.curve(from, alliance.of(30, 30, 0), alliance.of(20, 90, 0), park)
+                : Paths.curve(from, alliance.of(62, 120, 0), alliance.of(30, 112, 0), park);
+        return Math.abs(Math.IEEEremainder(from.heading() - park.heading(), 2 * Math.PI)) < 1e-6
+                ? path.constant(park) : path.linear(from, park, 0.5);
+    }
     /**
      * Holds a spot until the robot has stayed within {@link #SETTLED_INCHES} of it for
      * {@link #SETTLED_FOR_MS}, or for {@link #SETTLE_MAX_MS}. A path can end, or time out, a few
@@ -385,17 +429,47 @@ public abstract class AllianceAuto extends LinearOpMode {
                 });
     }
 
+    /** Settles pressed against the wall on that side, then shoots. */
+    private void shoot(boolean front) {
+        run(sequential(settleAt(follower, pose(alliance, front ? FRONT_WALL_SHOT : REAR_WALL_SHOT)),
+                new shootCommand(flywheel, staging)));
+    }
+
     /** Follows a path to its end, or for {@link #PATH_TIMEOUT_MS} if something holds it short. */
-    private Command drive(Path path) {
-        return drive(path, PATH_TIMEOUT_MS);
+    private void drive(Path path) {
+        drive(path, PATH_TIMEOUT_MS);
     }
 
-    private Command drive(Path path, double timeoutMs) {
-        return race(follow(follower, path), waitMs(timeoutMs));
+    private void drive(Path path, double timeoutMs) {
+        run(race(follow(follower, path), waitMs(timeoutMs)));
     }
 
-    private Command mark(String label) {
-        return instant(() -> step = label);
+    /** Runs one command to its end, keeping the follower and the scheduler turning. */
+    private void run(Command command) {
+        boolean[] done = {false};
+        schedule(sequential(command, instant(() -> done[0] = true)));
+        while (opModeIsActive() && !done[0]) {
+            follower.update();
+            Scheduler.execute();
+            report();
+            idle();
+        }
+    }
+
+    private void mark(String label) {
+        step = label;
+        report();
+    }
+
+    private void report() {
+        telemetry.addData("step", step);
+        telemetry.addData("time", "%.1f s", sinceStart.seconds());
+        telemetry.addData("x", follower.pose().x());
+        telemetry.addData("y", follower.pose().y());
+        telemetry.addData("heading", Math.toDegrees(follower.pose().heading()));
+        telemetry.addData("Staging", "%.2f", staging.getPower());
+        telemetry.addData("Flywheel", "%.0f ticks/s", flywheel.getVelocity());
+        telemetry.update();
     }
 
     static DcMotorSimple.Direction direction(boolean reversed) {
@@ -431,28 +505,12 @@ public abstract class AllianceAuto extends LinearOpMode {
         telemetry.update();
 
         waitForStart();
-        schedule(autoRoutine());
+        sinceStart = new ElapsedTime();
+        runRoutine();
 
-        while (opModeIsActive() && !finished) {
-            follower.update();
-            Scheduler.execute();
-
-            telemetry.addData("step", step);
-            telemetry.addData("x", follower.pose().x());
-            telemetry.addData("y", follower.pose().y());
-            telemetry.addData("heading", Math.toDegrees(follower.pose().heading()));
-            telemetry.addData("Staging", "%.2f", staging.getPower());
-            telemetry.addData("Flywheel", "%.0f ticks/s", flywheel.getVelocity());
-            if (follower.currentPath() != null) {
-                telemetry.addData("distance remaining", follower.distanceToEndpoint());
-            }
-            telemetry.update();
-            idle();
-        }
         // The routine is over: stop the drive rather than leave the last command on the motors.
         follower.manual(0.0, 0.0, 0.0);
         follower.update();
-        telemetry.addData("step", step);
-        telemetry.update();
+        report();
     }
 }
