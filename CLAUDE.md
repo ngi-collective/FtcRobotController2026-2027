@@ -69,4 +69,6 @@ Default label vocabulary: `needs-triage`, `needs-info`, `ready-for-agent`, `read
 
 Single-context layout: `CONTEXT.md` + `docs/adr/` at the repo root (not yet created; created lazily by `/domain-modeling`). See `docs/agents/domain.md`.
 
+Auto.md: AUTO strategy, the AUTO OpModes and their tests.
+
 'CONTROLS.md': The settled controls for the driver controller and the assistant driver controller

@@ -33,7 +33,7 @@ jobs:
           key: android-sdk-${{ runner.os }}-${{ hashFiles('mise.toml', 'build.common.gradle') }}
 
       - name: Install toolchain
-        uses: jdx/mise-action@v4.3.0
+        uses: jdx/mise-action@v5.6.1
 
       - name: Install Android SDK packages
         run: mise run setup-sdk
@@ -45,6 +45,16 @@ jobs:
       # Asserts the JDK and SDK can actually build this project. The Android
       # Studio half of the check reports "skip" here: every IDE-side input
       # (.gradle/, local.properties, .idea/) is gitignored and absent in CI.
+      # Robolectric downloads its android-all jar (~245MB) from Maven Central at
+      # test time, outside Gradle's cache; one failed download fails every
+      # Robolectric test.
+      - name: Cache Robolectric android-all
+        uses: actions/cache@v6
+        with:
+          path: ~/.m2/repository/org/robolectric
+          key: robolectric-${{ runner.os }}-${{ hashFiles('**/*.gradle', 'gradle/*.toml') }}
+          restore-keys: robolectric-${{ runner.os }}-
+
       - name: Verify toolchain
         run: mise run verify-toolchain
 
