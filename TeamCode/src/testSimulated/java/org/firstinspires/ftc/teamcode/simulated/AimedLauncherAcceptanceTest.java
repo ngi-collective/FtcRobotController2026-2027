@@ -133,13 +133,14 @@ public class AimedLauncherAcceptanceTest {
 
         LinearOpModeHarness harness =
                 OpModeHarness.forLinear(new AimedLauncherTeleOp(), hardware);
-        harness.launch();
+        Lockstep lockstep = new Lockstep(harness);
+        lockstep.launch();
         harness.pressStart();
 
         // Hold the assist and nothing else: no ball is in the mouth yet, so this is the OpMode
         // turning onto the CELL and spinning up on its own.
         harness.gamepad1().left_bumper = true;
-        List<String> aimed = advanceUntil(harness, 6.0, frame -> matched(frame, STATE, "READY"));
+        List<String> aimed = advanceUntil(harness, lockstep, 6.0, frame -> matched(frame, STATE, "READY"));
         System.out.println("aimed: " + aimed);
 
         // What the camera worked out, against what the scene was built from. This is the whole
@@ -180,7 +181,7 @@ public class AimedLauncherAcceptanceTest {
                     Math.toRadians(90.0)));
             // Long enough for a burst to fly and for the wheel to settle on the speed the new
             // range wants, which is a few rev/min away: a 2 cm roll barely changes a steep lob.
-            advanceUntil(harness, 1.0, frame -> tipped(hardware));
+            advanceUntil(harness, lockstep, 1.0, frame -> tipped(hardware));
             bursts++;
         }
 
@@ -194,7 +195,7 @@ public class AimedLauncherAcceptanceTest {
         // scored is looking at the backs of two plates and has no target at all. This is the
         // season's own consequence rather than a limitation -- the CELL worth shooting at is now
         // the other one, with the other four ids, on the far side of the field.
-        List<String> lost = advanceUntil(harness, 4.0,
+        List<String> lost = advanceUntil(harness, lockstep, 4.0,
                 frame -> matched(frame, TARGET_LOST, "no RED CELL in view"));
         System.out.println("after the tip: " + lost);
         assertTrue("the tipped HIVE's tags face away, so there should be nothing to aim at: "
@@ -203,13 +204,13 @@ public class AimedLauncherAcceptanceTest {
 
         // The HIVE bounces off its stop for a while after the tip, and a CELL read mid-bounce sits
         // centimetres low. Wait until it is at rest, as a driver driving round would.
-        advanceUntil(harness, 4.0, frame -> hiveAtRest(hardware));
+        advanceUntil(harness, lockstep, 4.0, frame -> hiveAtRest(hardware));
 
         // Drive round. The newly raised CELL is RED SCORING, and it ranges just like the other one
         // did: the loop closes again on a target that did not exist a moment ago.
         hardware.drive().setPose(new Pose2d(SHOT_FROM_X, -firingSpot(config).y(),
                 Math.toRadians(-90.0)));
-        List<String> again = advanceUntil(harness, 6.0,
+        List<String> again = advanceUntil(harness, lockstep, 6.0,
                 frame -> matched(frame, TARGET, BioBuzzField.RED_SCORING));
         System.out.println("from the scoring side: " + again);
         assertTrue("the other CELL should be the raised one now: " + again,
@@ -225,8 +226,7 @@ public class AimedLauncherAcceptanceTest {
         assertEquals("at the height a raised CELL's opening sits at",
                 scoring.z(), Double.parseDouble(swapped.group(2)), 0.05);
 
-        harness.pressStop();
-        harness.awaitCompletion(5000);
+        lockstep.stop();
     }
 
     /**
@@ -292,17 +292,14 @@ public class AimedLauncherAcceptanceTest {
 
     /**
      * Steps the simulation until a telemetry frame satisfies the test, and hands that frame back.
-     *
-     * <p>Real time as well as simulated: the frames have to be rendered and the detector has to
-     * run, and that work happens on a CPU whatever the clock says.</p>
      */
-    private static List<String> advanceUntil(LinearOpModeHarness harness, double seconds,
-                                             FramePredicate wanted) throws InterruptedException {
+    private static List<String> advanceUntil(LinearOpModeHarness harness, Lockstep lockstep,
+                                             double seconds, FramePredicate wanted) {
         List<String> last = harness.lastTelemetry();
         for (int tick = 0; tick < seconds / TICK_SECONDS; tick++) {
             harness.advance(TICK_SECONDS);
             PlainJvmVision.pump();
-            Thread.sleep(8);
+            lockstep.tick(TICK_SECONDS);
             last = harness.lastTelemetry();
             if (wanted.test(last)) {
                 return last;

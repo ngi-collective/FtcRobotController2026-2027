@@ -23,6 +23,18 @@ Otherwise the existing suite is the check.
 Test through the class's public interface or the unmodified OpMode. Constants, wiring already
 exercised by a headless OpMode test, and private helpers are covered by the tests above them.
 
+## Keeping the run fast
+
+`mise run test` should finish in under 30 seconds.
+
+- **Step an OpMode with `simulated/Lockstep`**, not `Thread.sleep`: it runs one OpMode loop per
+  simulated tick. It needs an OpMode that calls `telemetry.update()` once in every loop.
+- **A class that opens a camera gets its own JVM**, about five seconds to start. Name it
+  `simulated/*AcceptanceTest`, or add it to `visionTests` in `TeamCode/build.gradle`. Every other
+  class shares one JVM, so it must not leave static state behind.
+- **Detach the camera when the test does not look through it**, as `IamYouHeadlessTest` does.
+  Drawing frames and searching them for tags is most of a simulated run's cost.
+
 ## When behaviour changes
 
 Update or delete the tests that described the old behaviour. Removing an obsolete or duplicate
