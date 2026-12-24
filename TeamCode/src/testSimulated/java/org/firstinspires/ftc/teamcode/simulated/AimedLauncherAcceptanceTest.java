@@ -45,9 +45,9 @@ import java.util.regex.Pattern;
  * <p>Runs on the plain JVM execution target, and so in CI, which it could not do while the SDK's
  * vision natives were the only ones available: see {@link PlainJvmVision} and
  * {@code docs/adr/0007-vision-runs-on-the-plain-jvm.md}. Each test class gets its own Robolectric
- * sandbox, which is also what keeps its {@code VisionPortal} apart from the one
- * {@code SyntheticCameraAcceptanceTest} builds &mdash; two LiveView portals in one classloader
- * fail on the viewport neither can get back.</p>
+ * sandbox, which is also what keeps its {@code VisionPortal} apart from the ones the other vision
+ * tests build &mdash; two LiveView portals in one classloader fail on the viewport neither can get
+ * back.</p>
  */
 @RunWith(RobolectricTestRunner.class)
 @Config(sdk = 28)

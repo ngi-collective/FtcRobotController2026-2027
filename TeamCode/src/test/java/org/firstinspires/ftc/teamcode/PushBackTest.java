@@ -10,24 +10,15 @@ class PushBackTest {
     private static final double DT = 0.02;
 
     @Test
-    void holdsQuietlyUntilTheRobotHasBeenMovedAnInch() {
+    void holdsQuietlyUntilShovedAnInchThenPushesBackAtFullPower() {
         PushBack push = new PushBack(0.0, 0.0, 0.0);
         assertNull(push.update(0.0, 0.0, 0.0, DT));
         assertNull(push.update(0.9, 0.0, 0.0, DT));
         assertEquals(PushBack.Mode.HOLDING, push.mode());
-    }
 
-    @Test
-    void aShovePastAnInchIsMetWithFullPowerTheOtherWay() {
-        PushBack push = new PushBack(0.0, 0.0, 0.0);
         double[] wheels = push.update(1.5, 0.0, 0.0, DT);   // shoved forward, along +X
-
-        assertNotNull(wheels);
         assertEquals(PushBack.Mode.PUSHING_BACK, push.mode());
-        assertEquals(1.0, maxAbs(wheels), 1e-9, "the push-back should be at full power");
-        for (double w : wheels) {
-            assertEquals(-1.0, w, 1e-9, "shoved forward, every wheel should drive straight back");
-        }
+        assertArrayEquals(new double[]{-1.0, -1.0, -1.0, -1.0}, wheels, 1e-9);
     }
 
     @Test

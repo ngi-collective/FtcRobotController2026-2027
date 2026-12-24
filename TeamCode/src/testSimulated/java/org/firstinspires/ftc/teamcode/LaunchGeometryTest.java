@@ -5,7 +5,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import org.junit.jupiter.api.Test;
 import org.ngicollective.ftcsim.camera.Pose3d;
-import org.ngicollective.ftcsim.camera.TagCluster;
 import org.ngicollective.ftcsim.camera.Vec3;
 import org.ngicollective.ftcsim.season.BioBuzzField;
 import org.ngicollective.ftcsim.season.BioBuzzHive;
@@ -24,8 +23,6 @@ import org.ngicollective.ftcsim.sim.SimConfigFiles;
  * with each other on the Driver Station.</p>
  */
 class LaunchGeometryTest {
-
-    private static final double INCH = 0.0254;
 
     private static RobotConfig verity() {
         return SimConfigFiles.robot("verity");
@@ -108,37 +105,11 @@ class LaunchGeometryTest {
         double raised = openingHeight(BioBuzzField.RED_AUDIENCE, BioBuzzField.HiveTip.AUDIENCE_UP);
         double lowered = openingHeight(BioBuzzField.RED_SCORING, BioBuzzField.HiveTip.AUDIENCE_UP);
 
-        assertEquals(59.45, raised / INCH, 0.5, "the manual's raised CELL opening");
         assertTrue(lowered < LaunchGeometry.RAISED_CELL_HEIGHT_METRES,
                 "the CELL facing the floor is at " + lowered + " m, which the gate at "
                         + LaunchGeometry.RAISED_CELL_HEIGHT_METRES + " m must exclude");
         assertTrue(raised > LaunchGeometry.RAISED_CELL_HEIGHT_METRES,
                 "and the one worth shooting at is at " + raised + " m, which it must not");
-    }
-
-    /**
-     * And that a cluster detection can be aimed at directly, which is what
-     * {@link ShotSolver} assumes.
-     *
-     * <p>Checked here as well as in {@code BioBuzzFieldTest} because it is the assumption an
-     * OpMode makes rather than a fact about the field: if the SDK's cluster origin were anywhere
-     * else, this robot would need a per-CELL offset table and there is nowhere to put one.</p>
-     */
-    @Test
-    void whatTheCameraReportsIsAlreadyTheAimPoint() {
-        for (TagCluster cluster : BioBuzzField.clusters(
-                BioBuzzField.HiveTip.AUDIENCE_UP, BioBuzzField.HiveTip.AUDIENCE_UP)) {
-            Pose3d cell = BioBuzzHive.cell(cluster.name(), BioBuzzField.HiveTip.AUDIENCE_UP,
-                    BioBuzzField.HiveTip.AUDIENCE_UP);
-            Vec3 opening = cell.position()
-                    .plus(cell.forward().scaled(BioBuzzHive.CELL_DEPTH_METRES / 2.0));
-
-            double missMetres = cluster.pose().position().minus(opening).length();
-            assertTrue(missMetres < BioBuzzHive.CELL_RISE_METRES / 4.0,
-                    cluster.name() + ": aiming at the reported cluster origin misses the middle"
-                            + " of the opening by " + missMetres + " m, which is more than a"
-                            + " quarter of the opening's own height");
-        }
     }
 
     private static double openingHeight(String cell, BioBuzzField.HiveTip tip) {

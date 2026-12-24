@@ -51,12 +51,10 @@ emulator. Package `org.firstinspires.ftc.teamcode` throughout.
 
 | Class | Owns |
 |---|---|
-| `IamYouTest` | `iamyou` drive math: field-centric mecanum, slow mode, stop assist, heading tracking |
-| `IamYouLogicTest` | `IamYouLogic`: snap-to-cardinal, driver orientation, acceleration limit, deadzone |
+| `IamYouTest` | `iamyou` drive math: field-centric mecanum, slow mode, stop assist, heading tracking; `iamyou.Intake` jam handling |
 | `MecanumMovementTest` | `MecanumMovement`: joystick → wheel powers for each basic direction |
 | `PushBackTest` | `PushBack`: the software brake's push-back, start to hand-back |
 | `TractionControlLogicTest` | `TractionControlLogic`: slip detection, power cuts, recovery, odometry trust |
-| `IntakeLogicTest` | `IntakeLogic`: trigger ramp, eject, stall unjam |
 | `PickupLogicTest` | Pickup target policy: own NECTAR, then POLLEN, never the opponent's NECTAR |
 | `PollenTrackerTest` | `PollenTracker`: turning onto POLLEN groups, timeouts, twist limit |
 | `BallDetectorTest` | Ball detector: colour classification and range against rendered ground truth |
@@ -72,14 +70,10 @@ emulator. Package `org.firstinspires.ftc.teamcode` throughout.
 |---|---|
 | `IamYouHeadlessTest` | The `iamyou` TeleOp end to end: init, driving, alliance turn, brake, telemetry |
 | `MecanumDrivePoseTest` | Pose under robot-relative `FieldRelativeMecanumTeleOp`: speeds, walls |
-| `AllianceHeadingTest` | Which way heading zero faces per alliance |
-| `BallCaptureTest` | The pickup robot's mouth collects a ball it drives over |
 | `ConfigReloadTest` | Editing `robot-config` takes effect at the next INIT; bad files are survived |
 | `PickupConfigTest` | The committed pickup robot config parses and builds |
-| `LauncherWiringTest` | `verity.json`'s launcher reaches the simulated flywheel and mouth |
+| `LauncherWiringTest` | `verity.json`'s launcher reaches the simulated flywheel |
 | `LaunchGeometryTest` | `LaunchGeometry`'s copied numbers still match `verity.json` |
-| `SimulatedCameraWiringTest` | The configured camera sees tags and balls, and moves with the robot |
-| `simulated/SyntheticCameraAcceptanceTest` | An unmodified sample OpMode detects tags through the real SDK |
 | `simulated/AimedLauncherAcceptanceTest` | `AimedLauncherTeleOp`: detect, range, shoot, tip the HIVE |
 | `simulated/CellAimerAcceptanceTest` | `CellAimer` turns the robot onto the raised CELL by pose |
 | `simulated/OpenCvClasspathOrderTest` | openpnp's OpenCV comes before the SDK's on the classpath |
