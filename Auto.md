@@ -6,9 +6,9 @@ and the Northeast corner for blue.
 
 Where the robot starts:
 
-- **Left**: against the audience wall, back to the raised CELL. This is already a shooting
+- **Left**: back against the audience wall, facing the raised CELL. This is already a shooting
   position.
-- **Right**: against the rear wall, behind the lowered CELL. This is not a shooting position.
+- **Right**: back against the rear wall, facing the lowered CELL. This is not a shooting position.
 
 All OpModes end in PARK, in the LOADING ZONE.
 
@@ -125,28 +125,33 @@ This section is for whoever changes the AUTO code.
   inches are the field frame plus 72, so red is `x < 72` and the walls are at 1.5 and 142.5 (the
   field is 141 in). Every path keeps the whole chassis, turns included, clear of the rear-wall
   FLOWER and the HIVE frame's foot bar, and no path crosses to the other half.
-- **The intake is on the front; the flywheel and camera are on the back.** A robot shooting has
-  its back to the HIVE, and a robot collecting drives intake first.
+- **The intake, the flywheel and the camera are all on the front.** A robot shooting faces the
+  HIVE with its back to the wall, and a robot collecting drives intake first.
 - **Every shot is taken against the wall.** Paths back to a shot end an inch off it (`SHOOT`).
   The shot then settles on `FRONT_WALL_SHOT` or `REAR_WALL_SHOT`, 0.4 in inside the wall, so the
   follower holds the chassis flat against it: within 0.75 in for 0.25 s, giving up after 1.5 s.
   `shootCommand` then spins the flywheel up for at least 0.5 s before staging feeds for 3 s.
 - **Each path gives up after 5 s**, so a robot held short by a wall still reaches the end. The
   OpMode ends itself when the routine does.
-- **Measured in the sim:** Left `FULL` finishes in about 19 s and Right in about 27 s. Preload
-  Left takes 8 s, Preload Right 22 s.
-- **Today's code differs from the strategy above:** OpModes 1 and 2 have no clock and no FLOWER
-  trip, and the garden sweep drives straight along the wall, not at an angle.
-- **Today's PARK differs too:** every OpMode parks on the same spot, `PARK` (14, 108), with the
-  intake facing away from the alliance wall, not away from the start, whichever side it started.
+- **The clock:** a trip starts only if `GARDEN_TRIP_MS` or `FLOWER_TRIP_MS` plus `PARK_MS`
+  still fits in what is left of 30 s.
+- **The GARDEN sweep** drives from `GARDEN_ENTRY` to `GARDEN_END` with the intake angled 20°
+  toward the audience wall, ending in the corner, then backs out to `GARDEN_CLEAR` before turning.
+- **PARK:** `PARK_LEFT` (10, 104), facing the rear wall, for a Left start; `PARK_RIGHT`
+  (10, 112), facing the audience, for a Right start. A path that has to turn finishes the turn
+  halfway, before the stretch beside the red wall where there is no room to turn.
+- **Measured in the sim:** Left `FULL` does the GARDEN and finishes in about 23 s; the FLOWER
+  never fits. Right `FULL` has 16 s left after its first shot, which is not enough for the GARDEN,
+  so it parks and finishes in about 18 s. Preload Left takes 11 s, Preload Right 25 s.
 
 ### Tip-aware
 
 - **A camera can only confirm that a HIVE faces it**, so `RaisedCellWatch` reads "tipped away" as
   frames arriving with no raised cluster in them. A camera sending no frames is never read as a
   TIP; anything blocking the view is.
-- `TipAwareAuto` currently reads the raised CELL's side through INIT and commits at START. The
-  strategy says the selected OpMode decides that instead.
+- The camera is not read during INIT: at START the raised CELL is taken to face the front, the
+  match-start arrangement. The camera is opened but only detects during the look before a shot,
+  and is closed before PARK.
 - Before every shot it looks again. Turned away with 18 s left, it drives round (7–8 s); with
   less, it parks without shooting. Trips are timed against `GARDEN_TRIP_MS`, `FLOWER_TRIP_MS` and
   `PARK_MS`. In practice the FLOWER trip never fits after the GARDEN one.
@@ -161,7 +166,7 @@ the dashboard resets the balls when it does.
 ### `SweepAndShootAuto`, the sim demo
 
 Run `mise run dashboard --scenario auto-sweep`, pick **Auto: sweep and shoot**, drag the robot onto
-the start square the INIT telemetry names (`x -0.55, y -1.43, heading 270`), and press START. Nine
+the start square the INIT telemetry names (`x -0.55, y -1.43, heading 90`), and press START. Nine
 seconds later the score reads `RED 20 (1 TIP)`. Five timed steps, no vision, no odometry.
 
 - **It aims off the field drawing, not off a camera.** It starts on a known square facing a known

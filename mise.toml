@@ -29,16 +29,20 @@ run = "./gradlew :TeamCode:assembleRobotDebug"
 description = "Build and adb install to a connected Robot Controller device"
 run = "./gradlew :TeamCode:installRobotDebug"
 
-# The AUTO tests run against the wall clock, so a laptop suspending part-way fails them on time
-# (one run here "took" 8,061 s). Hold off sleep where logind allows it; CI has no logind and just
-# runs Gradle.
+# Two Gradle tasks side by side: the tests that open a camera, a JVM each, and all the others in one
+# (see TeamCode/build.gradle). --continue, so a failure in one does not cut the other short. For a
+# single class: mise exec -- ./gradlew :TeamCode:testSimulatedDebugUnitTest --tests '*Name'
+#
+# Some OpModes time out by the wall clock, so a laptop suspending part-way fails their tests. Hold
+# off sleep where logind allows it; CI has no logind and just runs Gradle.
 [tasks.test]
 description = "Run TeamCode's unit tests, headless simulated ones included"
 run = """
+gradle="./gradlew --continue :TeamCode:testSimulatedDebugUnitTest :TeamCode:visionSimulatedDebugUnitTest"
 if systemd-inhibit --what=sleep:idle true 2>/dev/null; then
-  exec systemd-inhibit --what=sleep:idle --who="mise run test" --why="real-time simulator tests" ./gradlew :TeamCode:testSimulatedDebugUnitTest
+  exec systemd-inhibit --what=sleep:idle --who="mise run test" --why="real-time simulator tests" $gradle
 fi
-exec ./gradlew :TeamCode:testSimulatedDebugUnitTest
+exec $gradle
 """
 
 # Runs the real Robot Controller app against fake hardware on whatever device adb is pointing at -

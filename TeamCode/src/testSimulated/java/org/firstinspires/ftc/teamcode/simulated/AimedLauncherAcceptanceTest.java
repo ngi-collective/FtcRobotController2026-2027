@@ -103,15 +103,14 @@ public class AimedLauncherAcceptanceTest {
      * otherwise quietly start the test with three balls already in the wheel.</p>
      */
     private static Pose2d firingSpot(RobotConfig config) {
-        // Back to the CELL: the flywheel and camera are on the back.
         return new Pose2d(SHOT_FROM_X, POLLEN_ROW_Y - reachMetres(config) - 0.004,
-                Math.toRadians(270.0));
+                Math.toRadians(90.0));
     }
 
-    /** How far behind the robot's centre a ball's surface first touches the mouth. */
+    /** How far ahead of the robot's centre a ball's surface first touches the mouth. */
     private static double reachMetres(RobotConfig config) {
         VolumeConfig mouth = config.launchers().get("flywheel").mouth();
-        return -mouth.forwardMetres() + mouth.lengthMetres() / 2.0
+        return mouth.forwardMetres() + mouth.lengthMetres() / 2.0
                 + BioBuzzElements.POLLEN_DIAMETER_METRES / 2.0;
     }
 
@@ -134,13 +133,14 @@ public class AimedLauncherAcceptanceTest {
 
         LinearOpModeHarness harness =
                 OpModeHarness.forLinear(new AimedLauncherTeleOp(), hardware);
-        harness.launch();
+        Lockstep lockstep = new Lockstep(harness);
+        lockstep.launch();
         harness.pressStart();
 
         // Hold the assist and nothing else: no ball is in the mouth yet, so this is the OpMode
         // turning onto the CELL and spinning up on its own.
         harness.gamepad1().left_bumper = true;
-        List<String> aimed = advanceUntil(harness, 6.0, frame -> matched(frame, STATE, "READY"));
+        List<String> aimed = advanceUntil(harness, lockstep, 6.0, frame -> matched(frame, STATE, "READY"));
         System.out.println("aimed: " + aimed);
 
         // What the camera worked out, against what the scene was built from. This is the whole
@@ -178,10 +178,10 @@ public class AimedLauncherAcceptanceTest {
         for (double rolled = CREEP_METRES; rolled < 0.30 && !tipped(hardware);
                 rolled += CREEP_METRES) {
             hardware.drive().setPose(new Pose2d(SHOT_FROM_X, firingSpot(config).y() + rolled,
-                    Math.toRadians(270.0)));
+                    Math.toRadians(90.0)));
             // Long enough for a burst to fly and for the wheel to settle on the speed the new
             // range wants, which is a few rev/min away: a 2 cm roll barely changes a steep lob.
-            advanceUntil(harness, 1.0, frame -> tipped(hardware));
+            advanceUntil(harness, lockstep, 1.0, frame -> tipped(hardware));
             bursts++;
         }
 
@@ -195,32 +195,38 @@ public class AimedLauncherAcceptanceTest {
         // scored is looking at the backs of two plates and has no target at all. This is the
         // season's own consequence rather than a limitation -- the CELL worth shooting at is now
         // the other one, with the other four ids, on the far side of the field.
-        List<String> lost = advanceUntil(harness, 4.0,
+        List<String> lost = advanceUntil(harness, lockstep, 4.0,
                 frame -> matched(frame, TARGET_LOST, "no RED CELL in view"));
         System.out.println("after the tip: " + lost);
         assertTrue("the tipped HIVE's tags face away, so there should be nothing to aim at: "
                         + lost,
                 matched(lost, TARGET_LOST, "no RED CELL in view"));
 
+        // The HIVE bounces off its stop for a while after the tip, and a CELL read mid-bounce sits
+        // centimetres low. Wait until it is at rest, as a driver driving round would.
+        advanceUntil(harness, lockstep, 4.0, frame -> hiveAtRest(hardware));
+
         // Drive round. The newly raised CELL is RED SCORING, and it ranges just like the other one
         // did: the loop closes again on a target that did not exist a moment ago.
         hardware.drive().setPose(new Pose2d(SHOT_FROM_X, -firingSpot(config).y(),
-                Math.toRadians(90.0)));
-        List<String> again = advanceUntil(harness, 6.0,
+                Math.toRadians(-90.0)));
+        List<String> again = advanceUntil(harness, lockstep, 6.0,
                 frame -> matched(frame, TARGET, BioBuzzField.RED_SCORING));
         System.out.println("from the scoring side: " + again);
         assertTrue("the other CELL should be the raised one now: " + again,
                 matched(again, TARGET, BioBuzzField.RED_SCORING));
 
+        // Against the HIVE as it actually came to rest: the balls in the basket sometimes wedge it
+        // at 45-50 degrees instead of its 60 degree stop, which puts the CELL several cm lower.
         Matcher swapped = find(again, RANGE);
-        Vec3 scoring = clusterOrigin(BioBuzzField.RED_SCORING);
-        assertEquals("and it should range the same as the first one did, mirrored",
-                trueDistance, Double.parseDouble(swapped.group(1)), 0.05);
+        Vec3 scoring = restingClusterOrigin(scene, hardware, BioBuzzField.RED_SCORING);
+        assertEquals("and it should range off the tags where they are now",
+                Math.abs(scoring.y() - (-firingSpot(config).y() - muzzleForwardMetres())),
+                Double.parseDouble(swapped.group(1)), 0.05);
         assertEquals("at the height a raised CELL's opening sits at",
                 scoring.z(), Double.parseDouble(swapped.group(2)), 0.05);
 
-        harness.pressStop();
-        harness.awaitCompletion(5000);
+        lockstep.stop();
     }
 
     /**
@@ -242,10 +248,36 @@ public class AimedLauncherAcceptanceTest {
         throw new AssertionError("no cluster called " + cell);
     }
 
+    /** Where a cluster is with every HIVE at the angle the physics has it at now. */
+    private static Vec3 restingClusterOrigin(SimulatedScene scene, FakeHardwareMap hardware,
+                                             String cell) {
+        for (TagCluster cluster : scene.tipped(PivotState.anglesOf(hardware.physics().pivots()))
+                .clusters()) {
+            if (cluster.name().equals(cell)) {
+                return cluster.pose().position();
+            }
+        }
+        throw new AssertionError("no cluster called " + cell);
+    }
+
     /** How far ahead of the robot's centre a ball leaves, from the configuration. */
     private static double muzzleForwardMetres() {
-        // Negated: the mouth is on the back, and this is its reach out of it.
-        return -SimConfigFiles.robot("verity").launchers().get("flywheel").mouth().forwardMetres();
+        return SimConfigFiles.robot("verity").launchers().get("flywheel").mouth().forwardMetres();
+    }
+
+    private static double lastRedAngle = Double.NaN;
+
+    /** Whether the red HIVE moved less than a twentieth of a degree since the last tick. */
+    private static boolean hiveAtRest(FakeHardwareMap hardware) {
+        for (PivotState pivot : hardware.physics().pivots()) {
+            if (pivot.structureName().equals(BioBuzzHive.RED)) {
+                double angle = pivot.angleRadians();
+                boolean still = Math.abs(angle - lastRedAngle) < Math.toRadians(0.05);
+                lastRedAngle = angle;
+                return still;
+            }
+        }
+        return false;
     }
 
     /** Whether the red HIVE has swung all the way to its other stop. */
@@ -260,17 +292,14 @@ public class AimedLauncherAcceptanceTest {
 
     /**
      * Steps the simulation until a telemetry frame satisfies the test, and hands that frame back.
-     *
-     * <p>Real time as well as simulated: the frames have to be rendered and the detector has to
-     * run, and that work happens on a CPU whatever the clock says.</p>
      */
-    private static List<String> advanceUntil(LinearOpModeHarness harness, double seconds,
-                                             FramePredicate wanted) throws InterruptedException {
+    private static List<String> advanceUntil(LinearOpModeHarness harness, Lockstep lockstep,
+                                             double seconds, FramePredicate wanted) {
         List<String> last = harness.lastTelemetry();
         for (int tick = 0; tick < seconds / TICK_SECONDS; tick++) {
             harness.advance(TICK_SECONDS);
             PlainJvmVision.pump();
-            Thread.sleep(8);
+            lockstep.tick(TICK_SECONDS);
             last = harness.lastTelemetry();
             if (wanted.test(last)) {
                 return last;

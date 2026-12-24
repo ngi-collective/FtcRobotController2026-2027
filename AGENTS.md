@@ -49,6 +49,7 @@ Supervised processes: `hub ps` before starting anything, one name per service, a
 
 - Avoid making changes in `FtcRobotController` - that is managed upstream and will make conflicts more painful as the official SDK gets updated.
 - Run `mise run test` for tests and `mise run lint` before considering any work done.
+- Tests: the existing suite is the default check. Add a test only when the spec or user asks for one, or a bug fix has a real seam no existing test covers, and then extend the owning class. Before writing, editing or deleting a test, read `docs/agents/testing.md`: the policy and the map of which class owns which behaviour.
 
 ## Build setup
 
@@ -163,7 +164,8 @@ replaces `FtcRobotControllerService.setupRobot`, which is what waits for the net
   the transpose. Every FLOWER hid that completely — a yaw-only solid transposes to a mirrored yaw,
   which is the identity at yaw zero and is the same ring for twelve identical rim boxes — and the
   first thing that leaned, an A-frame leg, had its collider somewhere a ball fell straight past.
-  Anything with pitch or roll needs a test that a ball or a robot actually hits it.
+  Anything with pitch or roll needs an assertion, in the existing collision tests, that a ball
+  or a robot actually hits it.
 - What has to cross a static box in one 250 Hz step is **the whole ball, not its centre**, so a
   quarter-inch rim catches anything under about 19 m/s. Thin colliders are fine; a ball squeezing
   *through* one is a rotation bug, not a tunnelling one.

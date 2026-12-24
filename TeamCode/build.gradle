@@ -40,16 +40,45 @@ dependencies {
     implementation project(':FtcRobotController')
 }
 
-// The AUTO tests run in real time, because the OpModes time their shots and waits by the wall
-// clock, so most of a test run is waiting. Four JVMs run four test classes at once; the AUTO tests
-// are split two to a class for that reason. That is all an 8-core machine holds: in the sim an
-// OpMode loop never waits on hardware and spins a core, so more forks starve the real-time runs,
-// and the symptom is parks stalling and routines overrunning 30 s, failures that look like bugs.
+// Classes that open a camera. Each needs a JVM of its own: VisionPortal counts portals per process,
+// the SDK keeps static camera state, and the vision natives load into one Robolectric sandbox per
+// JVM. A new test that opens one is a simulated/*AcceptanceTest, or goes in this list.
+def visionTests = ['**/simulated/*AcceptanceTest.class', '**/IamYouHeadlessTest.class']
+
+// `mise run test` names both tasks below, and then each class runs in one of them, side by side.
+// Starting a JVM costs more than most classes here take to run, so only the vision ones get one
+// each. testSimulatedDebugUnitTest by itself (Android Studio, --tests) still runs every class.
+def split = gradle.startParameter.taskNames.any { it.endsWith('visionSimulatedDebugUnitTest') }
+
 tasks.withType(Test).configureEach {
-    maxParallelForks = 4
-    // A fresh JVM per test class. VisionPortal counts portals per process and the SDK keeps
-    // static camera state, so a portal left by one class (a tip-aware AUTO stopped mid-run)
-    // failed whichever vision class its fork ran next: "multiple vision portals", or a range
-    // read off the wrong camera. Which classes shared a fork changed run to run.
+    // Three, for a laptop with four real cores. A camera class is a slow start and then one busy
+    // thread, and more of them at once slows the longest, which is what a run waits for.
+    maxParallelForks = 3
     forkEvery = 1
+    // Collector threads would only take cores from the other forks; these heaps are small.
+    jvmArgs '-XX:+UseSerialGC'
+    // The build cache (gradle.properties) restores compiled code after a clean; tests always run.
+    outputs.cacheIf { false }
+}
+
+afterEvaluate {
+    def everything = tasks.named('testSimulatedDebugUnitTest', Test)
+    everything.configure {
+        if (split) {
+            exclude visionTests
+            maxParallelForks = 1
+            forkEvery = 0
+        }
+    }
+    // The name has to end in UnitTest: that is how the ftc-sim plugin finds the tasks to set up.
+    tasks.register('visionSimulatedDebugUnitTest', Test) {
+        group = 'verification'
+        description = 'Run the unit tests that open a camera, each class in its own JVM'
+        testClassesDirs = everything.get().testClassesDirs
+        classpath = everything.get().classpath
+        include visionTests
+        reports.html.outputLocation = layout.buildDirectory.dir("reports/tests/$name")
+        reports.junitXml.outputLocation = layout.buildDirectory.dir("test-results/$name")
+        binaryResultsDirectory = layout.buildDirectory.dir("test-results/$name/binary")
+    }
 }

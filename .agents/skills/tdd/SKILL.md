@@ -19,7 +19,9 @@ See [tests.md](tests.md) for examples and [mocking.md](mocking.md) for mocking g
 
 A **seam** is the public boundary you test at: the interface where you observe behavior without reaching inside. Tests live at seams, never against internals.
 
-**Test only at pre-agreed seams.** Before writing any test, write down the seams under test and confirm them with the user. No test is written at an unconfirmed seam. You can't test everything, so agreeing the seams up front is how testing effort lands on the critical paths and complex logic instead of every edge case.
+**Test only at pre-agreed seams.** Before writing any test, write down the seams under test and confirm them with the user. No test is written at an unconfirmed seam. With nobody to confirm (the user is AFK, or you are a sub-agent), the seams named in the spec's Testing Decisions are the confirmed set; when there are none, write no new test and let the existing suite check the change.
+
+**Extend before adding.** At a confirmed seam, find the existing test that owns that behaviour (the repo may keep a test map) and extend it. A new test file is for behaviour nothing already owns. You can't test everything, so agreeing the seams up front is how testing effort lands on the critical paths and complex logic instead of every edge case.
 
 Ask: "What's the public interface, and which seams should we test?"
 
