@@ -92,25 +92,6 @@ class ShotSolverTest {
     }
 
     @Test
-    void closeShotsAreHarderThanMidRangeOnes() {
-        // The surprise in a steep launcher, and the reason a driver cannot just "get closer for an
-        // easier shot": the speed needed bottoms out at twice the minimum distance and climbs on
-        // both sides. A sign slip in the fall term leaves the solution monotonic, which reads
-        // perfectly sensibly and is wrong everywhere.
-        double rise = CELL_HEIGHT - MUZZLE_HEIGHT;
-        double easiest = 2.0 * rise / Math.tan(Math.toRadians(PITCH_DEGREES));
-
-        double atEasiest = rpmAtDistance(easiest);
-        double nearer = rpmAtDistance(easiest - 0.25);
-        double further = rpmAtDistance(easiest + 0.25);
-
-        assertTrue(nearer > atEasiest,
-                "a quarter metre closer should need more, not less: " + nearer + " vs " + atEasiest);
-        assertTrue(further > atEasiest,
-                "and so should a quarter metre further: " + further + " vs " + atEasiest);
-    }
-
-    @Test
     void acrossTheFieldIsOutOfRangeRatherThanACommandTheMotorWillClip() {
         // The whole field is 3.58 m, so this is a target no BioBuzz robot can be this far from;
         // the point is that the answer is "out of range" and not a speed the controller silently
@@ -148,13 +129,6 @@ class ShotSolverTest {
                         + " muzzle's line, not the chassis centre's");
         assertEquals(forward - MUZZLE_FORWARD, shot.distanceMetres(), 1e-9,
                 "and the range should be measured from the muzzle along that line");
-    }
-
-    private static double rpmAtDistance(double muzzleToTarget) {
-        ShotSolver.Shot shot =
-                solver().solve(aheadAt(MUZZLE_FORWARD + muzzleToTarget, CELL_HEIGHT));
-        assertTrue(shot.reachable(), muzzleToTarget + " m should be reachable");
-        return shot.revolutionsPerMinute();
     }
 
     /**

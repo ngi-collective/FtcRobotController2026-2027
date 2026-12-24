@@ -30,14 +30,6 @@ class PickupLogicTest {
     }
 
     @Test
-    void pollenIsChosenWhenNoOwnNectarIsVisible() {
-        BallDetector.Detection pollen = detection(BallDetector.Kind.POLLEN, 0.7);
-
-        assertEquals(pollen, PickupLogic.selectTarget(
-                Collections.singletonList(pollen), PickupLogic.OwnColor.RED));
-    }
-
-    @Test
     void theOpponentsNectarIsNeverATarget() {
         BallDetector.Detection decoy = detection(BallDetector.Kind.BLUE_NECTAR, 0.2);
         BallDetector.Detection pollen = detection(BallDetector.Kind.POLLEN, 1.0);

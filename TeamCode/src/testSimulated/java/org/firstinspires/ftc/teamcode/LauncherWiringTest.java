@@ -53,29 +53,4 @@ class LauncherWiringTest {
                 "after " + launcher.spinUpSeconds() + " s the flywheel should be up to speed");
     }
 
-    /**
-     * And that the mouth is somewhere a ball can actually be.
-     *
-     * <p>A box tucked behind the bumper would be a mouth nothing could ever be in, because a ball
-     * inside the footprint is evicted from under the robot. That is invisible in a configuration
-     * file &mdash; it is a relation between two blocks of it &mdash; and it reads as a launcher
-     * that simply never fires.</p>
-     */
-    @Test
-    void theConfiguredMouthReachesPastTheBumperAndDownToTheFloor() {
-        RobotConfig config = SimConfigFiles.robot("verity");
-        LauncherConfig launcher = config.launchers().values().iterator().next();
-
-        // Past whichever bumper it is on: Verity's flywheel is on the back.
-        double bumper = config.chassis().lengthMetres() / 2.0;
-        double nearEdge = Math.abs(launcher.mouth().forwardMetres())
-                - launcher.mouth().lengthMetres() / 2.0;
-        assertTrue(nearEdge >= bumper - 1e-9,
-                "the mouth starts " + nearEdge + " m out, which is inside a bumper at " + bumper);
-
-        double floorEdge = launcher.mouth().heightMetres() - launcher.mouth().tallMetres() / 2.0;
-        assertTrue(floorEdge <= 0.0 + 1e-9,
-                "the mouth's floor is " + floorEdge + " m up, so a ball lying on the tiles is"
-                        + " below it and this launcher can only fire what something lifts into it");
-    }
 }

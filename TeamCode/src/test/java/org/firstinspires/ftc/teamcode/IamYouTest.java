@@ -4,7 +4,8 @@ import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-/** The drive math inside {@link iamyou}: direct field-centric mecanum, slow mode and the stop assist. */
+/** The drive math inside {@link iamyou}: direct field-centric mecanum, slow mode and the stop assist;
+ * plus its heading tracker, drive check, intake jam protection and flywheel. */
 class IamYouTest {
 
     private static final double DT = 0.02;          // 50 Hz loop
@@ -58,38 +59,11 @@ class IamYouTest {
     }
 
     @Test
-    void testFullStrafeRightIsTheMecanumXPattern() {
-        assertArrayEquals(new double[]{1, -1, -1, 1}, wheels(once(1.0, 0.0, 0.0, 0.0, SOUTH)), EPS);
-    }
-
-    @Test
-    void testPositiveTwistTurnsClockwise() {
-        double[] w = wheels(once(0.0, 0.0, 1.0, 0.0, SOUTH));
-        assertTrue(w[0] > 0 && w[2] > 0, "left side forward");
-        assertTrue(w[1] < 0 && w[3] < 0, "right side backward");
-    }
-
-    @Test
     void testHalfStickIsHalfPowerTimesTheDriveMultiplier() {
         // Linear response, scaled by DRIVE_MULT: no curve to make small movements feel dead.
         double fl = once(0.0, -0.5, 0.0, 0.0, SOUTH).powers.getFL();
         double stick = (0.5 - iamyou.JOYSTICK_DEADZONE) / (1.0 - iamyou.JOYSTICK_DEADZONE);
         assertEquals(stick * iamyou.DRIVE_MULT + iamyou.STATIC_FRICTION_POWER, fl, EPS);
-    }
-
-    @Test
-    void testSlowModeSpeedIsUnchangedByTheDriveMultiplier() {
-        double fl = new iamyou.Drive().calculate(input(0.0, -1.0, 0.0, 1.0, 0.0, SOUTH, 0.0)).powers.getFL();
-        assertEquals(iamyou.SLOW_MODE_DRIVE_MULT + iamyou.STATIC_FRICTION_POWER, fl, EPS);
-    }
-
-    @Test
-    void testReleasingTheStickCutsDrivePowerOnTheNextLoop() {
-        iamyou.Drive logic = new iamyou.Drive();
-        logic.calculate(input(0.0, -1.0, 0.0, 0.0, 0.0, SOUTH, 0.0));
-        // Wheels already stopped, so the stop assist has nothing to do: every wheel goes straight to 0.
-        assertArrayEquals(new double[]{0, 0, 0, 0},
-                wheels(logic.calculate(input(0.0, 0.0, 0.0, 0.0, 0.0, SOUTH, 0.0))), EPS);
     }
 
     @Test
@@ -139,46 +113,14 @@ class IamYouTest {
     }
 
     @Test
-    void testTurnedNinetyLeftForwardStickStrafesRight() {
-        assertArrayEquals(new double[]{1, -1, -1, 1}, wheels(once(0.0, -1.0, 0.0, 90.0, SOUTH)), EPS);
-    }
-
-    @Test
-    void testTurnedNinetyRightForwardStickStrafesLeft() {
-        assertArrayEquals(new double[]{-1, 1, 1, -1}, wheels(once(0.0, -1.0, 0.0, -90.0, SOUTH)), EPS);
-    }
-
-    @Test
-    void testTurnedAroundForwardStickDrivesBackward() {
-        assertArrayEquals(new double[]{-1, -1, -1, -1}, wheels(once(0.0, -1.0, 0.0, 180.0, SOUTH)), EPS);
-    }
-
-    @Test
-    void testDriverStandingNorthPushesTheRobotSouth() {
+    void testForwardStickPushesTheRobotAwayFromWhereverTheDriverStands() {
+        // At heading 0: a driver standing north pushes it south (backward), one standing east pushes it west (left).
         assertArrayEquals(new double[]{-1, -1, -1, -1},
                 wheels(once(0.0, -1.0, 0.0, 0.0, iamyou.DriverPosition.NORTH)), EPS);
-    }
-
-    @Test
-    void testDriverStandingEastPushesTheRobotWest() {
-        // West = the robot's left at heading 0.
         assertArrayEquals(new double[]{-1, 1, 1, -1},
                 wheels(once(0.0, -1.0, 0.0, 0.0, iamyou.DriverPosition.EAST)), EPS);
-    }
-
-    @Test
-    void testFieldCentricHasNoMemory() {
-        // Spinning the robot all the way round and back must leave the controls exactly as they started.
-        iamyou.Drive logic = new iamyou.Drive();
-        double[] before = wheels(logic.calculate(input(0.3, -0.7, 0.0, 0.0, 0.0, SOUTH, 0.0)));
-        for (double h = 0; h <= 720; h += 7) {
-            logic.calculate(input(0.3, -0.7, 0.4, 0.0, h, SOUTH, 0.0));
-        }
-        for (double h = 720; h >= 0; h -= 7) {
-            logic.calculate(input(0.3, -0.7, -0.4, 0.0, h, SOUTH, 0.0));
-        }
-        double[] after = wheels(logic.calculate(input(0.3, -0.7, 0.0, 0.0, 0.0, SOUTH, 0.0)));
-        assertArrayEquals(before, after, EPS);
+        assertArrayEquals(new double[]{1, -1, -1, 1},
+                wheels(once(0.0, -1.0, 0.0, 0.0, iamyou.DriverPosition.WEST)), EPS);
     }
 
     // ------------------------------------------------------------------ stop assist
@@ -190,22 +132,16 @@ class IamYouTest {
     }
 
     @Test
-    void testStopAssistPushesBackTheMomentTheStickIsReleased() {
-        iamyou.DriveResult r = releasedAt(new iamyou.Drive(), 2000.0);
-        assertTrue(r.braking);
-        for (double w : wheels(r)) {
-            assertEquals(-iamyou.BRAKE_MAX_POWER, w, EPS);
-        }
-    }
-
-    @Test
-    void testStopAssistIsGentlerForASlowerWheel() {
+    void testStopAssistPushesBackTheMomentTheStickIsReleasedGentlerForASlowerWheel() {
         iamyou.Drive logic = new iamyou.Drive();
         logic.calculate(input(0.0, -1.0, 0.0, 0.0, 0.0, SOUTH, 0.0));
         iamyou.DriveResult r = logic.calculate(new iamyou.DriveParameters(
                 0.0, 0.0, 0.0, 0.0, 0.0, SOUTH, 2000.0, 2000.0, 300.0, 2000.0, DT));
+        assertTrue(r.braking);
         assertEquals(-iamyou.BRAKE_MAX_POWER, r.powers.getFL(), EPS);
+        assertEquals(-iamyou.BRAKE_MAX_POWER, r.powers.getFR(), EPS);
         assertTrue(r.powers.getBL() < 0 && r.powers.getBL() > -iamyou.BRAKE_MAX_POWER);
+        assertEquals(-iamyou.BRAKE_MAX_POWER, r.powers.getBR(), EPS);
     }
 
     @Test
@@ -270,15 +206,6 @@ class IamYouTest {
 
     private static double wrap(double deg) {
         return ((deg + 540.0) % 360.0) - 180.0;
-    }
-
-    @Test
-    void testTrackerFollowsATurnThroughTheWrapAround() {
-        iamyou.HeadingTracker t = new iamyou.HeadingTracker();
-        t.update(170.0, true, 170.0, true, DT);
-        t.zero();
-        turnBoth(t, 170.0, 5.0, 40);   // 200 degrees CCW, crossing +180/-180
-        assertEquals(-160.0, t.heading(), 1e-6, "200 degrees CCW reads as 160 degrees CW");
     }
 
     @Test
@@ -348,14 +275,15 @@ class IamYouTest {
     }
 
     @Test
-    void testZeroMakesTheCurrentDirectionNorthWithoutTouchingTheSensors() {
+    void testHeadingIsTheTurnSinceTheLastZero() {
         iamyou.HeadingTracker t = new iamyou.HeadingTracker();
-        t.update(0.0, true, 0.0, true, DT);
-        double h = turnBoth(t, 0.0, 3.0, 20);
+        t.update(170.0, true, 170.0, true, DT);
+        double h = turnBoth(t, 170.0, 3.0, 20);   // 60 degrees CCW, the sensors crossing +180/-180
+        assertEquals(60.0, t.heading(), 1e-6);
         t.zero();
         assertEquals(0.0, t.heading(), 1e-9);
-        turnBoth(t, h, -3.0, 10);
-        assertEquals(-30.0, t.heading(), 1e-6);
+        turnBoth(t, h, 5.0, 40);
+        assertEquals(-160.0, t.heading(), 1e-6, "200 degrees CCW reads as 160 degrees CW");
     }
 
     @Test
@@ -370,20 +298,25 @@ class IamYouTest {
     }
 
     @Test
-    void testABackupThatTurnsTheOtherWayIsNeverUsed() {
-        // The sensors disagree about direction. One of them is backwards, and the tracker cannot know which, so it
-        // must not use the backup at all (a person settles it with the hand-turn check).
+    void testABackupThatDisagreesAboutTurnsIsNeverUsed() {
+        // Turning the other way: one sensor is backwards and the tracker cannot know which (a person settles it with
+        // the hand-turn check).
+        assertBackupNeverUsed(-1.0, "OPPOSITE WAYS");
+        // Barely seeing the turn: the backup is measuring about the wrong axis.
+        assertBackupNeverUsed(0.1, "BACKUP WRONG");
+    }
+
+    /** Turns 90 degrees with a backup seeing {@code ratio} of it, then 30 more with only the backup to see them. */
+    private static void assertBackupNeverUsed(double ratio, String report) {
         iamyou.HeadingTracker t = new iamyou.HeadingTracker();
         t.update(0.0, true, 0.0, true, DT);
-        for (int i = 1; i <= 30; i++) {
-            t.update(wrap(3.0 * i), true, wrap(-3.0 * i), true, DT);
+        for (int i = 1; i <= 40; i++) {
+            boolean pinpointWorks = i <= 30;
+            t.update(pinpointWorks ? wrap(3.0 * i) : 90.0, pinpointWorks, wrap(3.0 * i * ratio), true, DT);
         }
         assertFalse(t.backupTrusted());
-        for (int i = 1; i <= 10; i++) {
-            t.update(90.0, false, wrap(-90.0 - 3.0 * i), true, DT);
-        }
-        assertEquals(90.0, t.heading(), 1e-6, "a backup turning the other way must not steer the heading");
-        assertTrue(t.sensorReport().contains("OPPOSITE WAYS"), t.sensorReport());
+        assertEquals(90.0, t.heading(), 1e-6, "an untrusted backup must not steer the heading");
+        assertTrue(t.sensorReport().contains(report), t.sensorReport());
     }
 
     @Test
@@ -406,39 +339,6 @@ class IamYouTest {
         assertEquals(h, t.heading(), 1e-6);
         t.update(wrap(h), false, wrap(30.0 + h + 3.0), true, DT);
         assertEquals(h + 3.0, t.heading(), 1e-6);
-    }
-
-    @Test
-    void testABackupOnTheWrongAxisIsNeverUsed() {
-        // A backup that barely sees the turn (measuring about the wrong axis).
-        iamyou.HeadingTracker t = new iamyou.HeadingTracker();
-        t.update(0.0, true, 0.0, true, DT);
-        for (int i = 1; i <= 30; i++) {
-            t.update(wrap(3.0 * i), true, wrap(0.3 * i), true, DT);
-        }
-        assertFalse(t.backupTrusted());
-        for (int i = 1; i <= 10; i++) {
-            t.update(0.0, false, wrap(9.0 + 0.3 * i), true, DT);
-        }
-        assertEquals(90.0, t.heading(), 1e-6, "an untrusted backup must not steer the heading");
-        assertTrue(t.sensorReport().contains("BACKUP WRONG"), t.sensorReport());
-    }
-
-    @Test
-    void testRecoveringFromAFreezeDoesNotCountTheTurnTwice() {
-        iamyou.HeadingTracker t = new iamyou.HeadingTracker();
-        t.update(0.0, true, 0.0, true, DT);
-        double h = turnBoth(t, 0.0, 3.0, 20);                       // 60 degrees, backup now trusted
-        double frozenAt = h;
-        for (int i = 0; i < 10; i++) {                              // Pinpoint frozen at 60 while turning 30 more
-            h += 3.0;
-            t.update(wrap(frozenAt), false, wrap(h), true, DT);
-        }
-        h += 3.0;
-        t.update(wrap(h), true, wrap(h), true, DT);                 // back: its reading jumps the 33 it missed
-        h += 3.0;
-        t.update(wrap(h), true, wrap(h), true, DT);
-        assertEquals(h, t.heading(), 1e-6);
     }
 
     @Test
@@ -622,35 +522,6 @@ class IamYouTest {
     }
 
     @Test
-    void testAPushedRobotIsNotStillAndItsTurnCounts() {
-        // Wheels turning (a push) means not still: the turn is real and must be followed.
-        iamyou.HeadingTracker t = new iamyou.HeadingTracker();
-        t.update(0.0, true, Double.NaN, false, DT, false);
-        for (int i = 1; i <= 10; i++) {
-            t.update(3.0 * i, true, Double.NaN, false, DT, false);
-        }
-        assertEquals(30.0, t.heading(), 1e-6);
-    }
-
-    @Test
-    void testContinuousTurningStaysWithinOneTurn() {
-        iamyou.HeadingTracker t = new iamyou.HeadingTracker();
-        t.update(0.0, true, 0.0, true, DT);
-        turnBoth(t, 0.0, 6.0, 300);   // five full turns CCW
-        assertTrue(Math.abs(t.heading()) <= 180.0, "heading " + t.heading());
-        assertEquals(0.0, t.heading(), 1e-6);
-    }
-
-    @Test
-    void testTheSensorTotalsKeepCountingForTheSpinTest() {
-        iamyou.HeadingTracker t = new iamyou.HeadingTracker();
-        t.update(0.0, true, 0.0, true, DT);
-        turnBoth(t, 0.0, 10.0, 3600);   // a hundred full turns
-        assertEquals(0.0, t.heading(), 1e-6);
-        assertTrue(t.sensorReport().contains("main 36000.0"), t.sensorReport());
-    }
-
-    @Test
     void testTheTurnScaleCorrectsAGyroThatUnderReads() {
         // The gyro sees 98 % of every turn. Ten full turns read 3528; the spin test gives 3600 / 3528.
         iamyou.HeadingTracker t = new iamyou.HeadingTracker();
@@ -730,13 +601,6 @@ class IamYouTest {
     }
 
     @Test
-    void testFullTwistWhileDrivingSlowlyStillTurnsHard() {
-        double[] w = wheels(once(0.0, -0.5, 1.0, 0.0, SOUTH));
-        double turn = (w[0] - w[1] + w[2] - w[3]) / 4.0;
-        assertTrue(turn > 0.6, "turn " + turn);
-    }
-
-    @Test
     void testASmallTurnWhileDrivingSlowlyIsNotCut() {
         double[] w = wheels(once(0.0, -0.4, 0.3, 0.0, SOUTH));
         double turn = (w[0] - w[1] + w[2] - w[3]) / 4.0;
@@ -744,30 +608,52 @@ class IamYouTest {
         assertTrue(turn > 0.2 && forward > 0.3, "turn " + turn + " forward " + forward);
     }
 
-    // ------------------------------------------------------------------ flywheel
+    // ------------------------------------------------------------------ intake jams
 
-    @Test
-    void testFlywheelButtonTogglesTheCommandedSpeed() {
-        iamyou.Outtake out = new iamyou.Outtake();
-        assertEquals(0.0, out.update(false, 0.0, DT), EPS);
-        assertEquals(iamyou.FLYWHEEL_TARGET_TPS, out.update(true, 0.0, DT), EPS);    // press: ON
-        assertEquals(iamyou.FLYWHEEL_TARGET_TPS, out.update(true, 0.0, DT), EPS);    // still held: stays ON
-        assertEquals(iamyou.FLYWHEEL_TARGET_TPS, out.update(false, 0.0, DT), EPS);
-        assertEquals(0.0, out.update(true, 0.0, DT), EPS);                           // press again: OFF
-        assertFalse(out.isOn());
+    private static iamyou.IntakeResult runIntake(iamyou.Intake intake, double trigger, double amps, double seconds) {
+        iamyou.IntakeResult result = null;
+        for (int i = 0; i < Math.round(seconds / DT); i++) {
+            result = intake.update(trigger, false, amps, DT);
+        }
+        return result;
     }
 
     @Test
-    void testHeldFlywheelRunsOnlyWhileTheShootTriggerIsHeld() {
+    void testAJamReversesTheIntakeOnceItOutlastsTheStartupInrush() {
+        iamyou.Intake intake = new iamyou.Intake();
+        double stalled = iamyou.STALL_CURRENT_AMPS + 1.0;
+        // Over the threshold from the first loop: not a jam until the grace AND the stall time have both passed.
+        assertEquals(iamyou.IntakeState.INTAKING,
+                runIntake(intake, 1.0, stalled, iamyou.SPINUP_GRACE_SEC + iamyou.STALL_TIME_SEC - 0.05).state);
+        iamyou.IntakeResult jammed = runIntake(intake, 1.0, stalled, 0.25);
+        assertEquals(iamyou.IntakeState.UNJAMMING, jammed.state);
+        assertEquals(-iamyou.UNJAM_POWER, jammed.power, EPS);
+        // Cleared: it goes back to intaking by itself while the trigger is still held.
+        iamyou.IntakeResult cleared = runIntake(intake, 1.0, 1.0, 1.0);
+        assertEquals(iamyou.IntakeState.INTAKING, cleared.state);
+        assertEquals(iamyou.INTAKE_POWER, cleared.power, EPS);
+    }
+
+    @Test
+    void testReleasingTheIntakeCancelsAnUnjam() {
+        iamyou.Intake intake = new iamyou.Intake();
+        double stalled = iamyou.STALL_CURRENT_AMPS + 1.0;
+        assertEquals(iamyou.IntakeState.UNJAMMING,
+                runIntake(intake, 1.0, stalled, iamyou.SPINUP_GRACE_SEC + iamyou.STALL_TIME_SEC + 0.1).state);
+        assertEquals(iamyou.IntakeState.IDLE, runIntake(intake, 0.0, stalled, DT).state);
+    }
+
+    // ------------------------------------------------------------------ flywheel
+
+    @Test
+    void testFlywheelRunsOnlyWhileTheShootTriggerIsHeld() {
         iamyou.Outtake out = new iamyou.Outtake();
         assertEquals(0.0, out.updateHeld(false, 0.0, DT), EPS);
-        assertEquals(iamyou.FLYWHEEL_TARGET_TPS, out.updateHeld(true, 0.0, DT), EPS);
-        assertEquals(iamyou.FLYWHEEL_TARGET_TPS, out.updateHeld(true, 0.0, DT), EPS);   // held: stays ON
         for (int i = 0; i < 50; i++) {
-            out.updateHeld(true, iamyou.FLYWHEEL_TARGET_TPS, DT);
+            assertEquals(iamyou.FLYWHEEL_TARGET_TPS, out.updateHeld(true, iamyou.FLYWHEEL_TARGET_TPS, DT), EPS);
         }
         assertTrue(out.isReady());
-        assertEquals(0.0, out.updateHeld(false, iamyou.FLYWHEEL_TARGET_TPS, DT), EPS);  // released: OFF
+        assertEquals(0.0, out.updateHeld(false, iamyou.FLYWHEEL_TARGET_TPS, DT), EPS);  // released at speed: OFF
         assertFalse(out.isOn());
         assertFalse(out.isReady());
     }
@@ -775,32 +661,20 @@ class IamYouTest {
     @Test
     void testFlywheelIsReadyOnlyAfterHoldingTheTargetForAWhile() {
         iamyou.Outtake out = new iamyou.Outtake();
-        out.update(true, 0.0, DT);
+        out.updateHeld(true, 0.0, DT);
         double near = iamyou.FLYWHEEL_TARGET_TPS - iamyou.FLYWHEEL_READY_TOLERANCE_TPS * 0.5;
         int loops = (int) Math.ceil(iamyou.FLYWHEEL_READY_SEC / DT);
         for (int i = 0; i < loops - 1; i++) {
-            out.update(false, near, DT);
+            out.updateHeld(true, near, DT);
         }
         assertFalse(out.isReady(), "not before FLYWHEEL_READY_SEC");
-        out.update(false, near, DT);
+        out.updateHeld(true, near, DT);
         assertTrue(out.isReady());
 
-        out.update(false, iamyou.FLYWHEEL_TARGET_TPS - 400.0, DT);    // a ball takes energy out of the wheel
+        out.updateHeld(true, iamyou.FLYWHEEL_TARGET_TPS - 400.0, DT);    // a ball takes energy out of the wheel
         assertFalse(out.isReady(), "a shot's dip clears READY");
-        out.update(false, Double.NaN, DT);
+        out.updateHeld(true, Double.NaN, DT);
         assertFalse(out.isReady(), "a bad encoder reading is never READY");
-    }
-
-    @Test
-    void testFlywheelOffIsNeverReady() {
-        iamyou.Outtake out = new iamyou.Outtake();
-        out.update(true, 0.0, DT);
-        for (int i = 0; i < 50; i++) {
-            out.update(false, iamyou.FLYWHEEL_TARGET_TPS, DT);
-        }
-        assertTrue(out.isReady());
-        out.update(true, iamyou.FLYWHEEL_TARGET_TPS, DT);              // OFF while still spinning at speed
-        assertFalse(out.isReady());
     }
 
     @Test

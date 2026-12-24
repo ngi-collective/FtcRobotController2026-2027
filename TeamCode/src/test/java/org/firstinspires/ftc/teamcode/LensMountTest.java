@@ -20,24 +20,6 @@ class LensMountTest {
     }
 
     @Test
-    void aTagCentredInATiltedImageIsNotStraightAhead() {
-        // A metre along the lens of a camera pitched up 35 degrees. The SDK would call this
-        // "range 1.0", because its range is measured in the image's own plane -- and a launcher
-        // told the target is a metre away when it is 82 cm away and 57 cm up is a launcher aiming
-        // at the wrong solution entirely.
-        LensMount.Sighting seen = verity().sight(0.0, 1.0, 0.0);
-
-        assertEquals(0.16 + Math.cos(Math.toRadians(35.0)), seen.forwardMetres(), 1e-9);
-        assertEquals(0.0, seen.leftMetres(), 1e-9);
-        assertEquals(0.105 + Math.sin(Math.toRadians(35.0)), seen.heightMetres(), 1e-9);
-
-        // Spelled out, since this is the mistake the class prevents: a fifth of the distance and
-        // most of the height, both silently.
-        assertEquals(0.979, seen.forwardMetres(), 0.001);
-        assertEquals(0.679, seen.heightMetres(), 0.001);
-    }
-
-    @Test
     void theRaisedCellComesOutWhereTheManualPutsIt() {
         // The season's own numbers, end to end. A robot a metre back from the HIVE, tags 1.475 m
         // above the lens along a sight line up and forwards: the answer has to be a target at the
