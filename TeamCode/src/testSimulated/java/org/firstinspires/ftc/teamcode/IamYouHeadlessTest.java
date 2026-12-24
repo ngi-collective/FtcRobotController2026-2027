@@ -78,34 +78,10 @@ public class IamYouHeadlessTest {
     }
 
     @Test
-    public void forwardStickDrivesTheWayTheRobotFacedAtStart() {
-        launchAndStart();
-        Pose2d pose = drive(0.0, -1.0, 0.0f, 0.5);
-
-        assertTrue(pose.x() > 0.2, "expected the robot to drive along +X, got " + pose);
-        assertTrue(Math.abs(pose.y()) < 0.1 * pose.x(), "expected no lateral drift, got " + pose);
-        assertTrue(Math.abs(pose.headingDegrees()) < 2.0, "expected no rotation, got " + pose);
-    }
-
-    @Test
-    public void rightStickStrafesTowardTheRobotsRight() {
-        launchAndStart();
-        Pose2d pose = drive(1.0, 0.0, 0.0f, 0.5);
-
-        // Facing +X, the robot's right is -Y.
-        assertTrue(pose.y() < -0.15, "expected the robot to strafe toward -Y, got " + pose);
-        assertTrue(Math.abs(pose.x()) < 0.1 * -pose.y(), "expected no forward drift, got " + pose);
-        assertTrue(Math.abs(pose.headingDegrees()) < 2.0, "expected no rotation, got " + pose);
-    }
-
-    @Test
     public void slowModeDrivesWellUnderHalfSpeed() {
         launchAndStart();
         double full = drive(0.0, -1.0, 0.0f, 0.5).x();
-        harness.pressStop();
-        harness.awaitCompletion(2000);
-
-        launchAndStart();
+        release();
         double slow = drive(0.0, -1.0, 1.0f, 0.5).x();
 
         assertTrue(slow > 0.0, "slow mode should still drive, got " + slow);
@@ -140,6 +116,7 @@ public class IamYouHeadlessTest {
             release();
             assertTrue(right.y() < -0.15, "right should drive along -Y" + at + ", got " + right);
             assertTrue(Math.abs(right.x()) < 0.15 * -right.y(), "right drifted along X" + at + ": " + right);
+            assertTrue(Math.abs(right.headingDegrees()) < 5.0, "right turned the robot" + at + ": " + right);
         }
     }
 
@@ -191,18 +168,11 @@ public class IamYouHeadlessTest {
     }
 
     @Test
-    public void reportsWhichWayTheRobotFacesInTelemetry() {
-        launchAndStart();
-        turnTo(-90.0);
-
-        await(() -> harness.lastTelemetry().contains("Facing (vs start) : EAST"),
-                () -> "telemetry never reported the new heading; last was " + harness.lastTelemetry());
-    }
-
-    @Test
     public void optionsMakesTheCurrentDirectionNorth() {
         launchAndStart();
         turnTo(90.0);
+        await(() -> harness.lastTelemetry().contains("Facing (vs start) : WEST"),
+                () -> "telemetry never reported the new heading; last was " + harness.lastTelemetry());
 
         harness.gamepad2().options = true;
         await(() -> harness.lastTelemetry().contains("Facing (vs start) : NORTH"),
@@ -275,15 +245,6 @@ public class IamYouHeadlessTest {
     }
 
     @Test
-    public void releasingTheShootTriggerReleasesTheBrake() {
-        launchAndStart();
-        holdShootUntilBraked();
-
-        harness.gamepad1().right_trigger = 0.0f;
-        awaitBrake("off", "letting go of the right trigger never released the brake");
-    }
-
-    @Test
     public void gamepadTwoSticksTakeOverAndLockOutGamepadOneForASecond() {
         launchAndStart();
         harness.gamepad1().right_bumper = true;
@@ -304,17 +265,6 @@ public class IamYouHeadlessTest {
                 () -> "gamepad 1 should be active again; telemetry was " + harness.lastTelemetry());
         // Still held on gamepad 1, so the intake comes back once the lockout runs out.
         awaitIntakePower(iamyou.INTAKE_POWER);
-    }
-
-    @Test
-    public void leftBumperRunsStagingBackwardsWithTheIntake() {
-        launchAndStart();
-        harness.gamepad1().left_bumper = true;
-        await(() -> hardware.get(CRServo.class, iamyou.STAGING_NAME).getPower() == -1.0,
-                () -> "intake reverse should run Staging backwards; telemetry was " + harness.lastTelemetry());
-        harness.gamepad1().left_bumper = false;
-        await(() -> hardware.get(CRServo.class, iamyou.STAGING_NAME).getPower() == 0.0,
-                () -> "Staging should stop with the left bumper; telemetry was " + harness.lastTelemetry());
     }
 
     /** Holds the right trigger, waits for the brake to report ON, and returns where the robot is being held. */
@@ -372,32 +322,35 @@ public class IamYouHeadlessTest {
     }
 
     @Test
-    public void rightBumperRunsTheIntakeInAndLeftBumperReverses() {
+    public void rightBumperRunsTheIntakeInAndLeftBumperReversesItWithStaging() {
         launchAndStart();
 
         harness.gamepad1().right_bumper = true;
         awaitIntakePower(iamyou.INTAKE_POWER);
 
-        // Reverse wins over a held intake.
+        // Reverse wins over a held intake, and takes Staging with it.
         harness.gamepad1().left_bumper = true;
         awaitIntakePower(-iamyou.EJECT_POWER);
+        awaitStagingPower(-1.0);
 
         harness.gamepad1().left_bumper = false;
         harness.gamepad1().right_bumper = false;
         awaitIntakePower(0.0);
+        awaitStagingPower(0.0);
     }
 
     @Test
-    public void holdingTheRightTriggerSpinsTheFlywheelAndReleasingItStops() {
+    public void releasingTheShootTriggerStopsTheFlywheelAndReleasesTheBrake() {
         launchAndStart();
-
         harness.gamepad1().right_trigger = 1.0f;
         // The simulated flywheel motor does not model the wheel's speed, so this checks the command, not the rpm.
         await(() -> harness.lastTelemetry().stream().anyMatch(line -> line.startsWith("Flywheel : spinning up")),
                 () -> "holding the right trigger never turned the flywheel on; last telemetry was "
                         + harness.lastTelemetry());
+        holdShootUntilBraked();
 
         harness.gamepad1().right_trigger = 0.0f;
+        awaitBrake("off", "letting go of the right trigger never released the brake");
         await(() -> harness.lastTelemetry().stream().anyMatch(line -> line.startsWith("Flywheel : OFF")),
                 () -> "releasing the right trigger never turned the flywheel off; last telemetry was "
                         + harness.lastTelemetry());
@@ -574,6 +527,12 @@ public class IamYouHeadlessTest {
         await(() -> Math.abs(hardware.motor(iamyou.INTAKE_NAME).getPower() - expected) < 1e-9,
                 () -> "the intake never reached " + expected + "; it was "
                         + hardware.motor(iamyou.INTAKE_NAME).getPower());
+    }
+
+    private void awaitStagingPower(double expected) {
+        CRServo staging = hardware.get(CRServo.class, iamyou.STAGING_NAME);
+        await(() -> staging.getPower() == expected,
+                () -> "Staging never reached " + expected + "; it was " + staging.getPower());
     }
 
     private String currentWheelPowers() {

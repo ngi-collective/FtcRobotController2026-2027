@@ -27,14 +27,7 @@ import static org.junit.Assert.assertTrue;
  * <p>This is the lifecycle half of the acceptance story: the production robot bring-up, the SDK's
  * event loop, its {@code OpModeManagerImpl} resolving an OpMode by the name its annotation gives
  * it, and LiveView attached to a real view. The other half &mdash; that the detections are
- * <em>right</em> &mdash; is {@link SyntheticCameraAcceptanceTest}, which reads the OpMode's own
- * telemetry.</p>
- *
- * <p>The two are separate classes because they must run in separate processes. Each builds a
- * {@code VisionPortal} with LiveView, and the second one in a process fails with "Viewport
- * container specified by user is not empty!": a portal's viewport is only removed when a real
- * OpMode stop tears it down, and a portal an OpMode never closed keeps the container occupied.
- * {@code mise run test-acceptance} therefore runs each class in its own invocation.</p>
+ * <em>right</em> &mdash; is {@code AimedLauncherAcceptanceTest}, which needs no emulator.</p>
  */
 @RunWith(AndroidJUnit4.class)
 public class RealEventLoopAcceptanceTest {

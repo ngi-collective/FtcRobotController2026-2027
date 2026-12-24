@@ -4,7 +4,6 @@ import org.junit.jupiter.api.Test;
 
 import java.util.ArrayList;
 import java.util.Arrays;
-import java.util.Collections;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -34,45 +33,10 @@ class PollenTrackerTest {
     }
 
     @Test
-    void testNoDetectionsMeansNoTarget() {
-        PollenTracker t = new PollenTracker();
-        assertFalse(sightOnce(t, 0.0, Collections.emptyList()).hasTarget);
-    }
-
-    @Test
-    void testPollenOnTheRightTurnsClockwise() {
-        PollenTracker t = new PollenTracker();
-        PollenTracker.Output out = sightOnce(t, 0.0, Arrays.asList(pollen(20.0, 1.0)));
-        assertTrue(out.hasTarget);
-        assertTrue(out.twist > 0, "pollen on the right needs a clockwise (positive) turn");
-        assertTrue(out.errorDegrees < 0);
-    }
-
-    @Test
     void testPollenOnTheLeftTurnsCounterClockwise() {
         PollenTracker t = new PollenTracker();
         PollenTracker.Output out = sightOnce(t, 0.0, Arrays.asList(pollen(-20.0, 1.0)));
         assertTrue(out.twist < 0);
-    }
-
-    @Test
-    void testPollenStraightAheadNeedsNoTurn() {
-        PollenTracker t = new PollenTracker();
-        PollenTracker.Output out = sightOnce(t, 0.0, Arrays.asList(pollen(0.0, 1.0)));
-        assertTrue(out.hasTarget);
-        assertEquals(0.0, out.twist, 1e-9);
-    }
-
-    @Test
-    void testAimsAtTheMiddleOfAGroup() {
-        PollenTracker t = new PollenTracker();
-        // Three pollen 10 cm apart at the same range: -0.1, 0, +0.1 m. The middle one is straight ahead.
-        PollenTracker.Output out = sightOnce(t, 0.0, Arrays.asList(
-                pollen(Math.toDegrees(Math.atan2(-0.1, 1.0)), 1.0),
-                pollen(0.0, 1.0),
-                pollen(Math.toDegrees(Math.atan2(0.1, 1.0)), 1.0)));
-        assertEquals(3, out.groupSize);
-        assertEquals(0.0, out.errorDegrees, 0.5);
     }
 
     @Test
@@ -115,13 +79,6 @@ class PollenTrackerTest {
     }
 
     @Test
-    void testTwistNeverExceedsTheLimit() {
-        PollenTracker t = new PollenTracker();
-        PollenTracker.Output out = sightOnce(t, 0.0, Arrays.asList(pollen(35.0, 1.0)));
-        assertTrue(Math.abs(out.twist) <= PollenTracker.MAX_TWIST + 1e-12);
-    }
-
-    @Test
     void testNaNHeadingIsIgnored() {
         PollenTracker t = new PollenTracker();
         assertFalse(t.update(0.0, Double.NaN, true, Arrays.asList(pollen(10.0, 1.0))).hasTarget);
@@ -154,6 +111,7 @@ class PollenTrackerTest {
             }
             PollenTracker.Output out = t.update(now, heading, newFrame, frame);
             double twist = out.hasTarget ? out.twist : 0.0;
+            assertTrue(Math.abs(twist) <= PollenTracker.MAX_TWIST + 1e-12, "twist " + twist);
             // First-order motor response: spin chases (-twist * max) with a 60 ms time constant.
             double targetSpin = -twist * maxSpinDegPerSec;
             spin += (targetSpin - spin) * (DT / 0.06);

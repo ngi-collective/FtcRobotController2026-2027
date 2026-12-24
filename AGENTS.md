@@ -316,10 +316,9 @@ field. OpMode code is unmodified — see `docs/adr/0001-opmodes-run-unadulterate
 - `WebcamFrameSource` keeps a **physical** camera behind the same `FrameSource` seam, as an
   oracle for "is the detector broken, or is my renderer?". It needs a `google_apis` AVD with
   `hw.camera.back=webcam0`; see `mise.toml`.
-- **Vision runs on a plain JVM, and therefore in CI.** `SyntheticCameraAcceptanceTest` (detections
-  are right, read off an unmodified OpMode's telemetry) and `AimedLauncherAcceptanceTest` (the
-  whole season loop) are ordinary `mise run test` tests, about 13 s for the pair against 142 s of
-  emulator invocations. `tools/build-vision-natives.sh` rebuilds AprilTag from OpenFTC's sources
+- **Vision runs on a plain JVM, and therefore in CI.** `AimedLauncherAcceptanceTest` (detections
+  are right, and the whole season loop) is an ordinary `mise run test` test, no emulator needed.
+  `tools/build-vision-natives.sh` rebuilds AprilTag from OpenFTC's sources
   and stubs `libRobotCore`/`libEasyOpenCV`; OpenCV comes from `org.openpnp` through
   `VisionNatives.ensureLoaded()`; Robolectric supplies the Android framework, and `PlainJvmVision`
   the four things it does not — an Activity, the LiveView container, an `OpModeManagerImpl` and
