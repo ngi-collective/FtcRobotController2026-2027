@@ -16,8 +16,8 @@ import java.util.Set;
  * Staging only ever feeds while the flywheel reads {@value #MIN_READY_FRACTION}&ndash;
  * {@value #MAX_READY_FRACTION} of its target (see {@link #flywheelReady}), and pauses through any
  * dip out of that window. Feeding starts once the flywheel has run for {@link #SPIN_UP_MIN_MS}
- * and is in the window, and lasts {@link #FEED_MS}. The minimum also lets
- * the chassis settle on its spot before anything leaves.</p>
+ * and is in the window, and lasts {@link #FEED_MS} unless the caller gives
+ * another length. The minimum also lets the chassis settle on its spot before anything leaves.</p>
  *
  * <p>A flywheel that has not reached the window after {@link #SPIN_UP_MAX_MS} gives up the shot
  * rather than feed it: the routine moves on with the balls still aboard.</p>
@@ -77,11 +77,23 @@ public class shootCommand implements Command {
     private final DcMotorEx flywheel;
     private final CRServo staging;
     private long startTime;
-    private long feedingSince;
+    private final long feedMs;
+    private long feedingSince = -1;
 
     public shootCommand(DcMotorEx flywheel, CRServo staging) {
+        this(flywheel, staging, FEED_MS);
+    }
+
+    /** A shot that feeds for {@code feedMs} instead, for a robot short of time or balls. */
+    public shootCommand(DcMotorEx flywheel, CRServo staging, long feedMs) {
         this.flywheel = flywheel;
         this.staging = staging;
+        this.feedMs = feedMs;
+    }
+
+    /** How long ago feeding started, in milliseconds; 0 if it has not. */
+    public long feedingForMs() {
+        return feedingSince < 0 ? 0 : System.currentTimeMillis() - feedingSince;
     }
 
     /**
@@ -140,7 +152,7 @@ public class shootCommand implements Command {
     @Override
     public boolean done() {
         long now = System.currentTimeMillis();
-        return feedingSince >= 0 ? now - feedingSince >= FEED_MS
+        return feedingSince >= 0 ? now - feedingSince >= feedMs
                 : now - startTime >= SPIN_UP_MAX_MS;
     }
 

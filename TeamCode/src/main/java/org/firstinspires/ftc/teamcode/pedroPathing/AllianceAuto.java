@@ -27,12 +27,12 @@ import org.firstinspires.ftc.teamcode.shootCommand;
 
 /**
  * OpModes 1&ndash;3 of {@code Auto.md}. {@link Routine#FULL}: shoot the pre-loads, then the GARDEN
- * and the alliance-wall FLOWER one at a time, each followed by a shot and each only if it, its
- * shot and the PARK still fit in the 30 s ({@link #GARDEN_TRIP_MS}, {@link #FLOWER_TRIP_MS},
- * {@link #PARK_MS}); then PARK. {@link Routine#PRELOAD_AND_PARK}: shoot the pre-loads from where
- * the robot was set down and PARK; a Right start waits 15 s first. {@link Routine#PARK}: PARK at
- * once, without shooting. Every routine PARKs in the half of the LOADING ZONE nearer its start,
- * intake facing away from it. The OpMode ends when the routine does.
+ * and the alliance-wall FLOWER one at a time, each followed by a shot and each only if it, a shot
+ * and the PARK still fit in the 30 s ({@link #fits}); then PARK.
+ * {@link Routine#PRELOAD_AND_PARK}: shoot the pre-loads from where the robot was set down and
+ * PARK; a Right start waits 15 s first. {@link Routine#PARK}: PARK at once, without shooting.
+ * Every routine PARKs in the half of the LOADING ZONE nearer its start, intake facing away from
+ * it. The OpMode ends when the routine does.
  *
  * <h2>Frame</h2>
  *
@@ -211,17 +211,29 @@ public abstract class AllianceAuto extends LinearOpMode {
     /** An AUTO is 30 s; every trip is timed against this from START. */
     static final long AUTO_MS = 30_000;
 
+    /** From {@link #SHOOT} to the GARDEN, the sweep, and back, in ms: 5.3 s in the sim. */
+    static final long GARDEN_TO_FRONT_MS = 7_000;
+
     /**
-     * One GARDEN trip from {@link #SHOOT}: there, the sweep, back, settle and shoot, in
-     * milliseconds, rounded up from the sim.
+     * To the FLOWER, {@link #FLOWER_DWELL_MS} of intake, and back, in milliseconds. Estimated from
+     * the legs' sim times (about 3.5 s each way): after a GARDEN trip there is never this much
+     * left, so no run has reached it.
      */
-    static final long GARDEN_TRIP_MS = 14_000;
+    static final long FLOWER_TRIP_MS = 8_500;
 
-    /** The same for the FLOWER: there, {@link #FLOWER_DWELL_MS} of intake, back, settle, shoot. */
-    static final long FLOWER_TRIP_MS = 14_000;
+    /** Settling, a look and the flywheel's spin-up before a ball is fed, in milliseconds. */
+    static final long BEFORE_FEEDING_MS = 1_500;
 
-    /** From {@link #SHOOT} to the LOADING ZONE, in milliseconds, rounded up from the sim. */
+    /** Least feeding worth a trip, in milliseconds: about half the balls. */
+    static final long MIN_FEED_MS = 3_000;
+
+    /** From either shooting spot to the LOADING ZONE, in milliseconds: up to 3.4 s in the sim. */
     static final long PARK_MS = 5_000;
+
+    /** Whether a trip of that length, a shot worth taking and the PARK fit in what is left. */
+    static boolean fits(long tripMs, long remainingMs) {
+        return remainingMs >= tripMs + BEFORE_FEEDING_MS + MIN_FEED_MS + PARK_MS;
+    }
 
     /** Close enough to a shooting spot to shoot from, in inches. */
     static final double SETTLED_INCHES = 0.75;
@@ -235,7 +247,7 @@ public abstract class AllianceAuto extends LinearOpMode {
     /**
      * How long a Right start waits before it moves on {@link Routine#PRELOAD_AND_PARK}.
      *
-     * <p>15 s, 5 s of shot from the start and 3 s to PARK: 23 s of a 30 s AUTO.</p>
+     * <p>15 s, 8 s of shot from the start and 3 s to PARK: 26 s of a 30 s AUTO.</p>
      */
     static final double PRELOAD_RIGHT_DELAY_MS = 15000.0;
 
@@ -290,18 +302,20 @@ public abstract class AllianceAuto extends LinearOpMode {
         }
         // A pre-load or park-only routine shoots and parks from where it was set down.
         boolean front = left || routine == Routine.FULL;
+        boolean empty = false;
         if (routine != Routine.PARK) {
             mark("shooting the pre-loads");
-            shoot(front);
+            empty = shoot(front);
         }
         if (routine == Routine.FULL) {
-            // One collection per shot, each only if it, its shot and the PARK still fit.
-            if (fits(GARDEN_TRIP_MS)) {
+            // One collection per shot, each only if it, a shot and the PARK still fit, and never
+            // on top of balls that were not shot: a robot may hold four (G407).
+            if (empty && fits(GARDEN_TO_FRONT_MS, remainingMs())) {
                 collectFromGarden();
                 mark("shooting the GARDEN's POLLEN");
-                shoot(true);
+                empty = shoot(true);
             }
-            if (fits(FLOWER_TRIP_MS)) {
+            if (empty && fits(FLOWER_TRIP_MS, remainingMs())) {
                 collectFromFlower();
                 mark("shooting the FLOWER's POLLEN");
                 shoot(true);
@@ -337,9 +351,8 @@ public abstract class AllianceAuto extends LinearOpMode {
         drive(flowerToShot(alliance));
     }
 
-    /** Whether a trip of that length, its shot and the PARK after it still fit in the AUTO. */
-    private boolean fits(long tripMs) {
-        return AUTO_MS - (long) sinceStart.milliseconds() >= tripMs + PARK_MS;
+    private long remainingMs() {
+        return AUTO_MS - (long) sinceStart.milliseconds();
     }
 
     // The legs both AUTO classes drive, in red's numbers through the alliance's PoseFactory.
@@ -429,10 +442,17 @@ public abstract class AllianceAuto extends LinearOpMode {
                 });
     }
 
-    /** Settles pressed against the wall on that side, then shoots. */
-    private void shoot(boolean front) {
-        run(sequential(settleAt(follower, pose(alliance, front ? FRONT_WALL_SHOT : REAR_WALL_SHOT)),
-                new shootCommand(flywheel, staging)));
+    /**
+     * Settles pressed against the wall on that side, then shoots, for as long as leaves
+     * {@link #PARK_MS} to park.
+     *
+     * @return false if nothing was fed, so the balls are still aboard
+     */
+    private boolean shoot(boolean front) {
+        run(settleAt(follower, pose(alliance, front ? FRONT_WALL_SHOT : REAR_WALL_SHOT)));
+        shootCommand shot = new shootCommand(flywheel, staging);
+        run(race(shot, waitMs(Math.max(0, remainingMs() - PARK_MS))));
+        return shot.feedingForMs() > 0;
     }
 
     /** Follows a path to its end, or for {@link #PATH_TIMEOUT_MS} if something holds it short. */
@@ -505,6 +525,9 @@ public abstract class AllianceAuto extends LinearOpMode {
         telemetry.update();
 
         waitForStart();
+        if (!opModeIsActive()) {
+            return;
+        }
         sinceStart = new ElapsedTime();
         runRoutine();
 
