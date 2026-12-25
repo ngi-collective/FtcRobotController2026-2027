@@ -28,10 +28,10 @@ side the plates are edge-on or turned away, at about 92° to the line of sight.
   `RAISED_CELL_HEIGHT_METRES`) was seen in the last 0.5 s, BEHIND after 0.5 s of frames without
   it, and NO_CAMERA when frames stop arriving. NO_CAMERA never turns the robot round: it keeps to
   the match-start arrangement, or to its last belief.
-- **The tip-aware AUTOs** (`TipAwareAuto`, `… Tip-Aware`) read through INIT and commit at START;
-  look again for up to 1 s before every shot; and if the raised CELL has turned away, drive round
-  to the other side's shooting spot when at least 10 s of the AUTO is left, or park without
-  shooting otherwise. One drive round per shot.
+- **The tip-aware AUTOs** (`TipAwareAuto`, `… Tip-Aware`) take the match-start arrangement at START;
+  look for up to 1 s before every shot, and all through it and the Preload wait; and if the raised
+  CELL has turned away, drive round to the other side's shooting spot when at least 13.5 s of the
+  AUTO is left, or park without shooting otherwise. One drive round per shot.
 
 ## Consequences
 

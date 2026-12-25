@@ -85,12 +85,15 @@ and which side the raised CELL faces. It doesn't use the camera for that during 
 1) Start where the selected OpMode says
 2) At START, drive around the HIVE if needed so that we are on the raised CELL's side
 3) Before every shot, look again. If the CELL has turned away, drive around to the other side,
-   but only once per shot and only with at least 18 seconds left. Otherwise skip the shot and park
-4) Shoot preloaded pollen
+   but only once per shot and only with at least 13.5 seconds left. Otherwise skip the shot and
+   park
+4) Shoot preloaded pollen, watching the CELL. If it turns away early in the shot, take the rest of
+   the balls round to it
 5) Collect only from the Left (audience) side, and only if there is time:
-   1) Team garden: go there, intake, come back, shoot
+   1) Team garden: go there, intake, shoot. If our preloads tipped the HIVE, go straight round to
+      the raised CELL's side to shoot; if not, come back to the wall we left
    2) FLOWER on our alliance wall: go there, intake, come back, shoot. Skip it if there is no
-      time
+      time or the HIVE has tipped
 6) Park
 
 If the camera sees nothing before a shot, keep to the side the selected OpMode gave.
@@ -103,7 +106,7 @@ so use OpMode 3 there.
 1) Start where the selected OpMode says. As in OpMode 4, the selection also gives the raised
    CELL's side
 2) At START, drive around to the raised CELL's side if needed
-3) Wait until 15 seconds
+3) Wait until 15 seconds, watching the CELL. If it turns away, drive around to the other side
 4) Shoot preloaded pollen
 5) Park
 
@@ -130,19 +133,22 @@ This section is for whoever changes the AUTO code.
 - **Every shot is taken against the wall.** Paths back to a shot end an inch off it (`SHOOT`).
   The shot then settles on `FRONT_WALL_SHOT` or `REAR_WALL_SHOT`, 0.4 in inside the wall, so the
   follower holds the chassis flat against it: within 0.75 in for 0.25 s, giving up after 1.5 s.
-  `shootCommand` then spins the flywheel up for at least 0.5 s before staging feeds for 3 s.
+  `shootCommand` then spins the flywheel up for at least 0.5 s before staging feeds.
 - **Each path gives up after 5 s**, so a robot held short by a wall still reaches the end. The
   OpMode ends itself when the routine does.
-- **The clock:** a trip starts only if `GARDEN_TRIP_MS` or `FLOWER_TRIP_MS` plus `PARK_MS`
-  still fits in what is left of 30 s.
+- **The clock:** a trip starts only if it, 1.5 s to settle and spin up, 3 s of feeding and
+  `PARK_MS` still fit in what is left of 30 s (`AllianceAuto.fits`). Every shot then feeds for up
+  to 7 s or until `PARK_MS` is left, whichever comes first.
+- **Never more than four balls (G407):** the robot collects only after a shot whose staging ran for
+  at least 3.5 s in all (`shootCommand.EMPTY_MS`). Time spent waiting for a sagging flywheel does
+  not count, and with less it parks, since balls may still be aboard.
 - **The GARDEN sweep** drives from `GARDEN_ENTRY` to `GARDEN_END` with the intake angled 20°
   toward the audience wall, ending in the corner, then backs out to `GARDEN_CLEAR` before turning.
 - **PARK:** `PARK_LEFT` (10, 104), facing the rear wall, for a Left start; `PARK_RIGHT`
   (10, 112), facing the audience, for a Right start. A path that has to turn finishes the turn
   halfway, before the stretch beside the red wall where there is no room to turn.
-- **Measured in the sim:** Left `FULL` does the GARDEN and finishes in about 23 s; the FLOWER
-  never fits. Right `FULL` has 16 s left after its first shot, which is not enough for the GARDEN,
-  so it parks and finishes in about 18 s. Preload Left takes 11 s, Preload Right 25 s.
+- **Measured in the sim:** Left `FULL` does the GARDEN and finishes in about 22 s; Right `FULL`
+  does it too, in about 27 s. The FLOWER never fits. Preload Left takes 11 s, Preload Right 25 s.
 
 ### Tip-aware
 
@@ -150,11 +156,15 @@ This section is for whoever changes the AUTO code.
   frames arriving with no raised cluster in them. A camera sending no frames is never read as a
   TIP; anything blocking the view is.
 - The camera is not read during INIT: at START the raised CELL is taken to face the front, the
-  match-start arrangement. The camera is opened but only detects during the look before a shot,
-  and is closed before PARK.
-- Before every shot it looks again. Turned away with 18 s left, it drives round (7–8 s); with
-  less, it parks without shooting. Trips are timed against `GARDEN_TRIP_MS`, `FLOWER_TRIP_MS` and
-  `PARK_MS`. In practice the FLOWER trip never fits after the GARDEN one.
+  match-start arrangement. The camera is opened but only detects before and during a
+  shot and through the Preload wait, and is closed before PARK.
+- **Turned away before a shot:** with 13.5 s left it drives round (5.5–7 s) and shoots for as long
+  as leaves `PARK_MS` to park; with less, it parks without shooting.
+- **Turned away during a shot** (out of view for 1 s, since balls leave in front of the camera):
+  before 2.5 s of feeding, and with 13.5 s left, it stops and takes the rest round. Later, it
+  finishes emptying the robot, and only the next trip changes: the GARDEN's POLLEN go straight to
+  the rear wall.
+- In practice the FLOWER trip never fits after the GARDEN one.
 
 ### Watching one in the dashboard
 
