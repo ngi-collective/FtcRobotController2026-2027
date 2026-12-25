@@ -47,6 +47,12 @@ public class shootCommand implements Command {
     public static final long FEED_MS = 7000;
 
     /**
+     * Least staging must have run for the robot to count as empty, in milliseconds. Four balls
+     * leave within about 3.2 s in the sim; not yet timed on the real robot.
+     */
+    public static final long EMPTY_MS = 3500;
+
+    /**
      * The hub's velocity loop gains, written on every INIT because the hub keeps whatever was
      * last set until it loses power.
      *
@@ -79,6 +85,9 @@ public class shootCommand implements Command {
     private long startTime;
     private final long feedMs;
     private long feedingSince = -1;
+    private long poweredMs;
+    /** When staging was last seen running, or -1 while it is stopped. */
+    private long poweredAt = -1;
 
     public shootCommand(DcMotorEx flywheel, CRServo staging) {
         this(flywheel, staging, FEED_MS);
@@ -91,9 +100,12 @@ public class shootCommand implements Command {
         this.feedMs = feedMs;
     }
 
-    /** How long ago feeding started, in milliseconds; 0 if it has not. */
-    public long feedingForMs() {
-        return feedingSince < 0 ? 0 : System.currentTimeMillis() - feedingSince;
+    /**
+     * How long staging has run in this shot, in milliseconds. Pauses for a flywheel out of its
+     * window do not count: nothing leaves during them.
+     */
+    public long fedMs() {
+        return poweredMs;
     }
 
     /**
@@ -136,6 +148,8 @@ public class shootCommand implements Command {
     public void start() {
         startTime = System.currentTimeMillis();
         feedingSince = -1;
+        poweredMs = 0;
+        poweredAt = -1;
     }
 
     @Override
@@ -146,7 +160,12 @@ public class shootCommand implements Command {
         if (feedingSince < 0 && now - startTime >= SPIN_UP_MIN_MS && ready) {
             feedingSince = now;
         }
-        staging.setPower(feedingSince >= 0 && ready ? 1.0 : 0.0);
+        if (poweredAt >= 0) {
+            poweredMs += now - poweredAt;
+        }
+        boolean feed = feedingSince >= 0 && ready;
+        poweredAt = feed ? now : -1;
+        staging.setPower(feed ? 1.0 : 0.0);
     }
 
     @Override

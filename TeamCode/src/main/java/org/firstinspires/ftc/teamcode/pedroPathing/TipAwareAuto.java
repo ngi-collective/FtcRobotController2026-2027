@@ -289,11 +289,12 @@ public abstract class TipAwareAuto extends LinearOpMode {
      * Looks again, then shoots, drives round and shoots, or gives up. A CELL that turns away early
      * in the shot sends the rest of the balls round to it.
      *
-     * @return false if it gave up on this shot for want of time or a flywheel up to speed: the
-     *     balls are still aboard, so the caller should park and not collect more (G407)
+     * @return false if it gave up on this shot, or staging ran for less than
+     *     {@link shootCommand#EMPTY_MS}: balls may still be aboard, so the caller should park and
+     *     not collect more (G407)
      */
     private boolean lookAndShoot(String label) {
-        long feedLeftMs = shootCommand.FEED_MS;
+        long fedMs = 0;
         for (int switched = 0; ; switched++) {
             // A drive can end a few inches short of its spot, and this robot cannot shoot on the
             // move: settle on it first.
@@ -308,11 +309,11 @@ public abstract class TipAwareAuto extends LinearOpMode {
             if (facing) {
                 raisedFront = atFront;
                 mark(label);
-                long fed = shootWatching(feedLeftMs);
+                long fed = shootWatching(shootCommand.FEED_MS - fedMs);
+                fedMs += fed;
                 if (raisedFront == atFront || fed >= ABANDON_SHOT_BEFORE_MS) {
-                    return fed > 0;
+                    return fedMs >= shootCommand.EMPTY_MS;
                 }
-                feedLeftMs -= fed;
             }
             // One drive round per shot: a CELL that is not there from either side is behind
             // something, and another lap would only use up the AUTO.
@@ -331,7 +332,7 @@ public abstract class TipAwareAuto extends LinearOpMode {
      * Sets {@link #raisedFront} if it turns away, and stops at once if that is before
      * {@link #ABANDON_SHOT_BEFORE_MS} and there is still time to drive round.
      *
-     * @return how long it fed, in milliseconds
+     * @return how long staging ran, in milliseconds
      */
     private long shootWatching(long feedMs) {
         long room = remainingMs() - PARK_MS;
@@ -347,7 +348,7 @@ public abstract class TipAwareAuto extends LinearOpMode {
         watch.restart(now());
         run(race(shot, waitMs(room), Command.build().setDone(() -> {
             look();
-            fed[0] = shot.feedingForMs();
+            fed[0] = shot.fedMs();
             if (watch.reading(now()) != RaisedCellWatch.Reading.BEHIND) {
                 awaySince[0] = -1;
             } else if (awaySince[0] < 0) {

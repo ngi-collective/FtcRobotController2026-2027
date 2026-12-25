@@ -139,8 +139,9 @@ This section is for whoever changes the AUTO code.
 - **The clock:** a trip starts only if it, 1.5 s to settle and spin up, 3 s of feeding and
   `PARK_MS` still fit in what is left of 30 s (`AllianceAuto.fits`). Every shot then feeds for up
   to 7 s or until `PARK_MS` is left, whichever comes first.
-- **Never more than four balls (G407):** if the flywheel never got up to speed the balls are still
-  aboard, so the robot parks instead of collecting more.
+- **Never more than four balls (G407):** the robot collects only after a shot whose staging ran for
+  at least 3.5 s in all (`shootCommand.EMPTY_MS`). Time spent waiting for a sagging flywheel does
+  not count, and with less it parks, since balls may still be aboard.
 - **The GARDEN sweep** drives from `GARDEN_ENTRY` to `GARDEN_END` with the intake angled 20°
   toward the audience wall, ending in the corner, then backs out to `GARDEN_CLEAR` before turning.
 - **PARK:** `PARK_LEFT` (10, 104), facing the rear wall, for a Left start; `PARK_RIGHT`

@@ -446,13 +446,14 @@ public abstract class AllianceAuto extends LinearOpMode {
      * Settles pressed against the wall on that side, then shoots, for as long as leaves
      * {@link #PARK_MS} to park.
      *
-     * @return false if nothing was fed, so the balls are still aboard
+     * @return false if staging ran for less than {@link shootCommand#EMPTY_MS}, so balls may still
+     *     be aboard
      */
     private boolean shoot(boolean front) {
         run(settleAt(follower, pose(alliance, front ? FRONT_WALL_SHOT : REAR_WALL_SHOT)));
         shootCommand shot = new shootCommand(flywheel, staging);
         run(race(shot, waitMs(Math.max(0, remainingMs() - PARK_MS))));
-        return shot.feedingForMs() > 0;
+        return shot.fedMs() >= shootCommand.EMPTY_MS;
     }
 
     /** Follows a path to its end, or for {@link #PATH_TIMEOUT_MS} if something holds it short. */
