@@ -33,7 +33,7 @@ import java.util.List;
  * Wiring (robot configuration names):
  *   Control Hub motors ...... 0 FL, 1 FR, 2 BL, 3 BR
  *   Expansion Hub motors .... 0 IntakeM, 1 Outtake (the flywheel), and Staging on any free port
- *   Servos .................. StagingSL, StagingSR (continuous rotation; they always spin with Staging)
+ *   Servos .................. StagingSL, StagingSR, StagingST (top) (continuous rotation; they always spin with Staging)
  *   Control Hub I2C bus 0 ... imu (the hub's built-in IMU, used as a heading backup)
  *   I2C ..................... pinpoint (goBILDA Pinpoint with two odometry pods)
  *   USB ..................... Webcam 1 (looks forward, tilted 45 degrees up at the CELLs' tags; optional, aiming is off without it)
@@ -166,6 +166,7 @@ public class iamyouOneController extends LinearOpMode {
         requireDevice(DcMotorEx.class, STAGING_NAME, missing);
         requireDevice(CRServo.class, Staging.SERVO_LEFT_NAME, missing);
         requireDevice(CRServo.class, Staging.SERVO_RIGHT_NAME, missing);
+        requireDevice(CRServo.class, Staging.SERVO_TOP_NAME, missing);
         String pinpointName = Constants.localizerConfig.name.get();
         if (usePinpoint()) {
             requireDevice(GoBildaPinpointDriver.class, pinpointName, missing);
@@ -249,7 +250,7 @@ public class iamyouOneController extends LinearOpMode {
         // Coast to a stop: braking a spinning flywheel hard is a shock load on the motor and gears.
         outtake.setZeroPowerBehavior(DcMotor.ZeroPowerBehavior.FLOAT);
 
-        // ================= STAGING (MOTOR + 2 SERVOS) =================
+        // ================= STAGING (MOTOR + 3 SERVOS) =================
         // Feeds only while the flywheel is up to speed.
         StagingGate staging = new StagingGate(hardwareMap, STAGING_NAME, STAGING_REVERSED, outtake);
 
