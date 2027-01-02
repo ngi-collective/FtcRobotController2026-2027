@@ -13,6 +13,9 @@ Left Trigger: Slow movement
 Right Bumper: Intake inward
 Left Bumper: Intake reverse
 
+X: Aim assist on/off
+B: Staging backwards, away from the flywheel (hold)
+
 ## Gamepad 2 (Assistant Driver)
 Left Joystick X: Strafing
 Left Joystick Y: Forward/Backward
@@ -25,6 +28,12 @@ D-Pad Up: Set driver position North (relative to front)
 D-Pad Down: Set driver position South (relative to front)
 D-Pad Left: Set driver position West (relative to front)
 D-Pad Right: Set driver position East (relative to front)
+
+Start (Options): Zero heading only (the way the robot faces becomes North)
+
+## Before START (Gamepad 1)
+X: Blue alliance
+B: Red alliance
 
 ## Notes
 - When person on gamepad 2 starts movement through joysticks, all input on gamepad 1 should cease for 1000ms.

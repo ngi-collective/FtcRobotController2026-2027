@@ -17,11 +17,11 @@ import com.pedropathing.ivy.Scheduler;
 import com.pedropathing.math.Pose;
 import com.pedropathing.paths.Path;
 import com.qualcomm.robotcore.eventloop.opmode.LinearOpMode;
-import com.qualcomm.robotcore.hardware.CRServo;
 import com.qualcomm.robotcore.hardware.DcMotorEx;
 import com.qualcomm.robotcore.hardware.DcMotorSimple;
 import com.qualcomm.robotcore.util.ElapsedTime;
 
+import org.firstinspires.ftc.teamcode.Staging;
 import org.firstinspires.ftc.teamcode.iamyou;
 import org.firstinspires.ftc.teamcode.shootCommand;
 
@@ -261,9 +261,7 @@ public abstract class AllianceAuto extends LinearOpMode {
     private Follower follower;
     private DcMotorEx flywheel;
     private DcMotorEx intake;
-    private CRServo staging;
-    private CRServo intakeServoLeft;
-    private CRServo intakeServoRight;
+    private Staging staging;
     private ElapsedTime sinceStart;
 
     private String step = "waiting for START";
@@ -332,9 +330,9 @@ public abstract class AllianceAuto extends LinearOpMode {
     private void collectFromGarden() {
         mark("sweeping the GARDEN");
         drive(toGarden(alliance, pose(alliance, SHOOT)));
-        run(startIntake(intake, intakeServoLeft, intakeServoRight));
+        run(startIntake(intake));
         drive(sweepGarden(alliance), SWEEP_TIMEOUT_MS);
-        run(stopIntake(intake, intakeServoLeft, intakeServoRight));
+        run(stopIntake(intake));
         mark("returning to shoot");
         drive(gardenToClear(alliance));
         drive(clearToShot(alliance));
@@ -344,9 +342,9 @@ public abstract class AllianceAuto extends LinearOpMode {
     private void collectFromFlower() {
         mark("collecting from the FLOWER");
         drive(toFlower(alliance, pose(alliance, SHOOT)));
-        run(startIntake(intake, intakeServoLeft, intakeServoRight));
+        run(startIntake(intake));
         run(waitMs(FLOWER_DWELL_MS));
-        run(stopIntake(intake, intakeServoLeft, intakeServoRight));
+        run(stopIntake(intake));
         mark("returning to shoot");
         drive(flowerToShot(alliance));
     }
@@ -504,16 +502,13 @@ public abstract class AllianceAuto extends LinearOpMode {
         // field initialisers.
         follower = Constants.createFollower(hardwareMap);
         flywheel = hardwareMap.get(DcMotorEx.class, iamyou.OUTTAKE_NAME);
-        staging = hardwareMap.get(CRServo.class, iamyou.STAGING_NAME);
+        staging = new Staging(hardwareMap, iamyou.STAGING_NAME, iamyou.STAGING_REVERSED);
         intake = hardwareMap.get(DcMotorEx.class, iamyou.INTAKE_NAME);
-        intakeServoLeft = hardwareMap.get(CRServo.class, iamyou.INTAKE_SERVO_LEFT_NAME);
-        intakeServoRight = hardwareMap.get(CRServo.class, iamyou.INTAKE_SERVO_RIGHT_NAME);
         // The same wiring the TeleOp drives, so +1 means the same thing in both: staging feeds the
         // flywheel, the flywheel launches, the intake pulls in. Left at FORWARD, staging ran away
         // from the flywheel through every shot.
         flywheel.setDirection(direction(iamyou.OUTTAKE_REVERSED));
         shootCommand.configure(flywheel);
-        staging.setDirection(direction(iamyou.STAGING_REVERSED));
         intake.setDirection(direction(iamyou.INTAKE_REVERSED));
         follower.setPose(start);
         follower.update();

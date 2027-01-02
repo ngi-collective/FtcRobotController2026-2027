@@ -2,7 +2,6 @@ package org.firstinspires.ftc.teamcode;
 
 import com.pedropathing.ivy.Command;
 import com.pedropathing.ivy.behaviors.*;
-import com.qualcomm.robotcore.hardware.CRServo;
 import com.qualcomm.robotcore.hardware.DcMotor;
 import com.qualcomm.robotcore.hardware.DcMotorEx;
 import com.qualcomm.robotcore.hardware.PIDFCoefficients;
@@ -81,7 +80,7 @@ public class shootCommand implements Command {
     }
 
     private final DcMotorEx flywheel;
-    private final CRServo staging;
+    private final Staging staging;
     private long startTime;
     private final long feedMs;
     private long feedingSince = -1;
@@ -89,12 +88,12 @@ public class shootCommand implements Command {
     /** When staging was last seen running, or -1 while it is stopped. */
     private long poweredAt = -1;
 
-    public shootCommand(DcMotorEx flywheel, CRServo staging) {
+    public shootCommand(DcMotorEx flywheel, Staging staging) {
         this(flywheel, staging, FEED_MS);
     }
 
     /** A shot that feeds for {@code feedMs} instead, for a robot short of time or balls. */
-    public shootCommand(DcMotorEx flywheel, CRServo staging, long feedMs) {
+    public shootCommand(DcMotorEx flywheel, Staging staging, long feedMs) {
         this.flywheel = flywheel;
         this.staging = staging;
         this.feedMs = feedMs;

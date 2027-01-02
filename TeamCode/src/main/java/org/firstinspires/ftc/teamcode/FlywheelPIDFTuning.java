@@ -2,7 +2,6 @@ package org.firstinspires.ftc.teamcode;
 
 import com.qualcomm.robotcore.eventloop.opmode.OpMode;
 import com.qualcomm.robotcore.eventloop.opmode.TeleOp;
-import com.qualcomm.robotcore.hardware.CRServo;
 import com.qualcomm.robotcore.hardware.DcMotor;
 import com.qualcomm.robotcore.hardware.DcMotorEx;
 import com.qualcomm.robotcore.hardware.DcMotorSimple;
@@ -41,7 +40,7 @@ public class FlywheelPIDFTuning extends OpMode {
     private int stepIndex = 1;
     private double volts = iamyou.FLYWHEEL_NOMINAL_VOLTS;
     private double peakError = 0.0;
-    private CRServo staging;
+    private Staging staging;
     /** B latches this on; it feeds only while the flywheel is in shootCommand's ready window. */
     private boolean feeding = false;
 
@@ -53,8 +52,7 @@ public class FlywheelPIDFTuning extends OpMode {
         flywheel.setMode(DcMotor.RunMode.RUN_WITHOUT_ENCODER);
         flywheel.setZeroPowerBehavior(DcMotor.ZeroPowerBehavior.FLOAT);
         battery = hardwareMap.voltageSensor.iterator().hasNext() ? hardwareMap.voltageSensor.iterator().next() : null;
-        staging = hardwareMap.get(CRServo.class, "Staging");
-        staging.setDirection(DcMotorSimple.Direction.REVERSE);
+        staging = new Staging(hardwareMap, iamyou.STAGING_NAME, iamyou.STAGING_REVERSED);
         telemetry.addLine("Init complete. A = flywheel on/off.");
     }
 

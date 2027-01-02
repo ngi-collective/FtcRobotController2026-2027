@@ -33,7 +33,6 @@ import com.pedropathing.ivy.Scheduler;
 import com.pedropathing.math.Pose;
 import com.pedropathing.paths.Path;
 import com.qualcomm.robotcore.eventloop.opmode.LinearOpMode;
-import com.qualcomm.robotcore.hardware.CRServo;
 import com.qualcomm.robotcore.hardware.DcMotorEx;
 import com.qualcomm.robotcore.util.ElapsedTime;
 
@@ -44,6 +43,7 @@ import org.firstinspires.ftc.teamcode.CellAimer;
 import org.firstinspires.ftc.teamcode.LaunchGeometry;
 import org.firstinspires.ftc.teamcode.LensMount;
 import org.firstinspires.ftc.teamcode.RaisedCellWatch;
+import org.firstinspires.ftc.teamcode.Staging;
 import org.firstinspires.ftc.teamcode.iamyou;
 import org.firstinspires.ftc.teamcode.shootCommand;
 import org.firstinspires.ftc.vision.VisionPortal;
@@ -141,9 +141,7 @@ public abstract class TipAwareAuto extends LinearOpMode {
     private Follower follower;
     private DcMotorEx flywheel;
     private DcMotorEx intake;
-    private CRServo staging;
-    private CRServo intakeServoLeft;
-    private CRServo intakeServoRight;
+    private Staging staging;
     private AprilTagProcessor tags;
     private final LensMount mount = LaunchGeometry.camera();
     private VisionPortal camera;
@@ -178,13 +176,10 @@ public abstract class TipAwareAuto extends LinearOpMode {
         Scheduler.reset();
         follower = Constants.createFollower(hardwareMap);
         flywheel = hardwareMap.get(DcMotorEx.class, iamyou.OUTTAKE_NAME);
-        staging = hardwareMap.get(CRServo.class, iamyou.STAGING_NAME);
+        staging = new Staging(hardwareMap, iamyou.STAGING_NAME, iamyou.STAGING_REVERSED);
         intake = hardwareMap.get(DcMotorEx.class, iamyou.INTAKE_NAME);
-        intakeServoLeft = hardwareMap.get(CRServo.class, iamyou.INTAKE_SERVO_LEFT_NAME);
-        intakeServoRight = hardwareMap.get(CRServo.class, iamyou.INTAKE_SERVO_RIGHT_NAME);
         flywheel.setDirection(direction(iamyou.OUTTAKE_REVERSED));
         shootCommand.configure(flywheel);
-        staging.setDirection(direction(iamyou.STAGING_REVERSED));
         intake.setDirection(direction(iamyou.INTAKE_REVERSED));
 
         atFront = startSpot == Start.FRONT;
@@ -399,9 +394,9 @@ public abstract class TipAwareAuto extends LinearOpMode {
     private void collectFromGarden() {
         mark("sweeping the GARDEN");
         drive(AllianceAuto.toGarden(alliance, here));
-        run(startIntake(intake, intakeServoLeft, intakeServoRight));
+        run(startIntake(intake));
         drive(AllianceAuto.sweepGarden(alliance), AllianceAuto.SWEEP_TIMEOUT_MS);
-        run(stopIntake(intake, intakeServoLeft, intakeServoRight));
+        run(stopIntake(intake));
 
         mark("returning to shoot");
         drive(AllianceAuto.gardenToClear(alliance));
@@ -417,9 +412,9 @@ public abstract class TipAwareAuto extends LinearOpMode {
     private void collectFromFlower() {
         mark("collecting from the FLOWER");
         drive(AllianceAuto.toFlower(alliance, here));
-        run(startIntake(intake, intakeServoLeft, intakeServoRight));
+        run(startIntake(intake));
         run(waitMs(FLOWER_DWELL_MS));
-        run(stopIntake(intake, intakeServoLeft, intakeServoRight));
+        run(stopIntake(intake));
 
         mark("returning to shoot");
         drive(AllianceAuto.flowerToShot(alliance));

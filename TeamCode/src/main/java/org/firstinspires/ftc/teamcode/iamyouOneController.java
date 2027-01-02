@@ -32,8 +32,8 @@ import java.util.List;
  *
  * Wiring (robot configuration names):
  *   Control Hub motors ...... 0 FL, 1 FR, 2 BL, 3 BR
- *   Expansion Hub motors .... 0 IntakeM, 1 Outtake (the flywheel)
- *   Servos .................. IntakeSL, IntakeSR, Staging (continuous rotation; they always spin with IntakeM)
+ *   Expansion Hub motors .... 0 IntakeM, 1 Outtake (the flywheel), and Staging on any free port
+ *   Servos .................. StagingSL, StagingSR (continuous rotation; they always spin with Staging)
  *   Control Hub I2C bus 0 ... imu (the hub's built-in IMU, used as a heading backup)
  *   I2C ..................... pinpoint (goBILDA Pinpoint with two odometry pods)
  *   USB ..................... Webcam 1 (looks forward, tilted 45 degrees up at the CELLs' tags; optional, aiming is off without it)
@@ -69,7 +69,6 @@ import java.util.List;
  *
  * Before START (gamepad 1):
  *   X / B ............... alliance: X = BLUE, B = RED. Aiming stays off until one is picked.
- *   Each intake servo's direction for intake and for outtake is set separately (LEFT_SERVO_* / RIGHT_SERVO_*).
  */
 @TeleOp(name = "I AM YOU (1 controller)")
 public class iamyouOneController extends LinearOpMode {
@@ -80,8 +79,6 @@ public class iamyouOneController extends LinearOpMode {
     static final String BL_NAME = "BL";
     static final String BR_NAME = "BR";
     public static final String INTAKE_NAME = "IntakeM";
-    public static final String INTAKE_SERVO_LEFT_NAME = "IntakeSL";
-    public static final String INTAKE_SERVO_RIGHT_NAME = "IntakeSR";
     public static final String STAGING_NAME = "Staging";
     public static final String OUTTAKE_NAME = "Outtake";
     /** The Control Hub's built-in IMU. There is no odometry, so this is the only heading source. */
@@ -95,26 +92,11 @@ public class iamyouOneController extends LinearOpMode {
      */
     public static final boolean INTAKE_REVERSED = true;
 
-    /**
-     * Which way each intake servo spins (+1 or -1) while intaking (right trigger) and while outtaking (right bumper),
-     * set separately per button because the robot needs them that way. Flip one sign to flip that one case.
-     * Both servos always get the same speed; only the sign differs.
-     */
-    static final double LEFT_SERVO_INTAKE_DIR   = -1.0;
-    static final double LEFT_SERVO_OUTTAKE_DIR  = -1.0;
-    static final double RIGHT_SERVO_INTAKE_DIR  = -1.0;
-    static final double RIGHT_SERVO_OUTTAKE_DIR = -1.0;
-    /**
-     * Speed trim, 0..1, for servos that are physically faster than their partner at the same command. Both get the
-     * same command at 1.0. If one still spins faster on the robot, lower ITS trim until they match.
-     */
-    static final double LEFT_SERVO_TRIM  = 1.0;
-    static final double RIGHT_SERVO_TRIM = 1.0;
-    /** Flip this if Staging moves pieces away from the flywheel while intaking. */
+    /** Flip this if the Staging motor moves pieces away from the flywheel while intaking. */
     public static final boolean STAGING_REVERSED = true;
 
     /** Flip this if the flywheel spins backwards. */
-    public static final boolean OUTTAKE_REVERSED = true;
+    public static final boolean OUTTAKE_REVERSED = false;
 
     /** A heading sensor tilted more than this (pitch or roll) cannot measure the robot's turn correctly. */
     private static final double LEVEL_TOLERANCE_DEG = 10.0;
@@ -181,9 +163,9 @@ public class iamyouOneController extends LinearOpMode {
         requireDevice(DcMotorEx.class, BR_NAME, missing);
         requireDevice(DcMotorEx.class, INTAKE_NAME, missing);
         requireDevice(DcMotorEx.class, OUTTAKE_NAME, missing);
-        requireDevice(CRServo.class, INTAKE_SERVO_LEFT_NAME, missing);
-        requireDevice(CRServo.class, INTAKE_SERVO_RIGHT_NAME, missing);
-        requireDevice(CRServo.class, STAGING_NAME, missing);
+        requireDevice(DcMotorEx.class, STAGING_NAME, missing);
+        requireDevice(CRServo.class, Staging.SERVO_LEFT_NAME, missing);
+        requireDevice(CRServo.class, Staging.SERVO_RIGHT_NAME, missing);
         String pinpointName = Constants.localizerConfig.name.get();
         if (usePinpoint()) {
             requireDevice(GoBildaPinpointDriver.class, pinpointName, missing);
@@ -256,14 +238,8 @@ public class iamyouOneController extends LinearOpMode {
         intake.setMode(DcMotor.RunMode.RUN_WITHOUT_ENCODER);
         intake.setZeroPowerBehavior(DcMotor.ZeroPowerBehavior.BRAKE);
 
-        // ================= INTAKE SERVOS =================
-        CRServo intakeServoLeft = hardwareMap.get(CRServo.class, INTAKE_SERVO_LEFT_NAME);
-        CRServo intakeServoRight = hardwareMap.get(CRServo.class, INTAKE_SERVO_RIGHT_NAME);
-        // Both FORWARD: their per-button directions are the *_DIR constants, so there is one place to change them.
-        intakeServoLeft.setDirection(DcMotorSimple.Direction.FORWARD);
-        intakeServoRight.setDirection(DcMotorSimple.Direction.FORWARD);
-        CRServo staging = hardwareMap.get(CRServo.class, STAGING_NAME);
-        staging.setDirection(STAGING_REVERSED ? DcMotorSimple.Direction.REVERSE : DcMotorSimple.Direction.FORWARD);
+        // ================= STAGING (MOTOR + 2 SERVOS) =================
+        Staging staging = new Staging(hardwareMap, STAGING_NAME, STAGING_REVERSED);
 
         // ================= FLYWHEEL (OUTTAKE MOTOR) =================
         DcMotorEx outtake = hardwareMap.get(DcMotorEx.class, OUTTAKE_NAME);
@@ -554,14 +530,6 @@ public class iamyouOneController extends LinearOpMode {
                 IntakeResult intakeResult = intakeLogic.update(
                         gamepad1.right_trigger, gamepad1.right_bumper, intakeAmps, dt);
                 intake.setPower(intakeResult.power);
-                // The servos run whenever the motor runs, at the same speed as each other. Positive motor power =
-                // intaking, negative = outtaking (or clearing a jam); each servo has its own direction for each.
-                double servoSpeed = Math.min(1.0, Math.abs(intakeResult.power));
-                boolean intaking = intakeResult.power >= 0.0;
-                double leftServo  = servoSpeed * LEFT_SERVO_TRIM  * (intaking ? LEFT_SERVO_INTAKE_DIR  : LEFT_SERVO_OUTTAKE_DIR);
-                double rightServo = servoSpeed * RIGHT_SERVO_TRIM * (intaking ? RIGHT_SERVO_INTAKE_DIR : RIGHT_SERVO_OUTTAKE_DIR);
-                intakeServoLeft.setPower(leftServo);
-                intakeServoRight.setPower(rightServo);
 
                 // Staging feeds forward on intake and backward on outtake, with the intake motor.
                 double stagingPower = Math.max(-1.0, Math.min(1.0, intakeResult.power));
@@ -614,7 +582,6 @@ public class iamyouOneController extends LinearOpMode {
                 telemetry.addData("Software Brake", SoftwareBrake.status(brake));
                 telemetry.addData("Intake", "%s  power %.2f  %.1f A",
                         intakeResult.state, intakeResult.power, intakeAmps);
-                telemetry.addData("Intake Servos L | R", "%.2f | %.2f", leftServo, rightServo);
                 telemetry.addData("Staging", "%.2f%s", staging.getPower(),
                         stagingRefused ? "  LOCKED: flywheel not at speed" : "");
                 telemetry.addData("Slow Mode", result.slowMode ? "ON" : "OFF");
@@ -660,8 +627,6 @@ public class iamyouOneController extends LinearOpMode {
                 m.setPower(0.0);
             }
             intake.setPower(0.0);
-            intakeServoLeft.setPower(0.0);
-            intakeServoRight.setPower(0.0);
             staging.setPower(0.0);
             outtake.setPower(0.0);
             if (camera != null) {
