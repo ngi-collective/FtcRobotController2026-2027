@@ -3,6 +3,10 @@ name: CI
 on:
   push:
     branches: [master]
+    # Skip Markdown-only pushes, except under res/, which is packaged into the APK.
+    paths: ['**', '!**/*.md', '**/res/**']
+  # No path filter here: a required check that never runs blocks the PR forever.
+  # The jobs skip their own work instead, see .github/changed-code.sh.
   pull_request:
   workflow_dispatch:
 
@@ -15,57 +19,67 @@ permissions:
   contents: read
 
 jobs:
-  build:
-    name: Verify, test, lint, build
+  # On its own runner: some OpModes time out by the wall clock, so nothing else
+  # should compete with the tests for cores.
+  test:
+    name: Test
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
-
-      # The Android SDK packages (~500MB) are installed *into* the mise tool
-      # directory by `mise run setup-sdk`, so they are cached separately from the
-      # tool install that mise-action manages. Restoring before mise-action runs
-      # lets both see an already-populated directory.
-      - name: Cache Android SDK packages
-        uses: actions/cache@v6
         with:
-          path: ~/.local/share/mise/installs/android-sdk
-          key: android-sdk-${{ runner.os }}-${{ hashFiles('mise.toml', 'build.common.gradle') }}
+          fetch-depth: 2
 
-      - name: Install toolchain
-        uses: jdx/mise-action@v5.8.0
+      - name: Look for code changes
+        id: changed
+        run: .github/changed-code.sh | tee -a "$GITHUB_OUTPUT"
 
-      - name: Install Android SDK packages
-        run: mise run setup-sdk
+      - name: Set up build
+        if: steps.changed.outputs.code == 'true'
+        uses: ./.github/actions/setup
+        with:
+          gradle-encryption-key: ${{ secrets.GRADLE_ENCRYPTION_KEY }}
 
-      # Gradle build cache and dependency cache.
-      - name: Set up Gradle
-        uses: gradle/actions/setup-gradle@v6
-
-      # Asserts the JDK and SDK can actually build this project. The Android
-      # Studio half of the check reports "skip" here: every IDE-side input
-      # (.gradle/, local.properties, .idea/) is gitignored and absent in CI.
       # Robolectric downloads its android-all jar (~245MB) from Maven Central at
       # test time, outside Gradle's cache; one failed download fails every
       # Robolectric test.
       - name: Cache Robolectric android-all
+        if: steps.changed.outputs.code == 'true'
         uses: actions/cache@v6
         with:
           path: ~/.m2/repository/org/robolectric
           key: robolectric-${{ runner.os }}-${{ hashFiles('**/*.gradle', 'gradle/*.toml') }}
           restore-keys: robolectric-${{ runner.os }}-
 
-      - name: Verify toolchain
-        run: mise run verify-toolchain
-
       - name: Test
+        if: steps.changed.outputs.code == 'true'
         run: mise run test
 
+  lint-build:
+    name: Lint and build APK
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 2
+
+      - name: Look for code changes
+        id: changed
+        run: .github/changed-code.sh | tee -a "$GITHUB_OUTPUT"
+
+      - name: Set up build
+        if: steps.changed.outputs.code == 'true'
+        uses: ./.github/actions/setup
+        with:
+          gradle-encryption-key: ${{ secrets.GRADLE_ENCRYPTION_KEY }}
+
       - name: Lint
+        if: steps.changed.outputs.code == 'true'
         run: mise run lint
 
       - name: Upload lint report
-        if: always()
+        if: always() && steps.changed.outputs.code == 'true'
         uses: actions/upload-artifact@v7
         with:
           name: lint-report
@@ -73,4 +87,21 @@ jobs:
           if-no-files-found: warn
 
       - name: Build APK
+        if: steps.changed.outputs.code == 'true'
         run: mise run build
+
+  # master's ruleset requires a check with exactly this name. always(), because a
+  # skipped job counts as a pass.
+  required:
+    name: Verify, test, lint, build
+    needs: [test, lint-build]
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Require every job to have passed
+        env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+        run: |
+          echo "$RESULTS"
+          [[ "$RESULTS" == "success success" ]]

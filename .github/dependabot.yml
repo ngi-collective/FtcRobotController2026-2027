@@ -4,7 +4,10 @@ updates:
   # Keep the CI actions current. This is the one ecosystem here that is safe to
   # bump automatically.
   - package-ecosystem: github-actions
-    directory: /
+    # "/" covers .github/workflows only; composite actions have to be listed.
+    directories:
+      - /
+      - /.github/actions/*
     schedule:
       interval: weekly
     commit-message:
