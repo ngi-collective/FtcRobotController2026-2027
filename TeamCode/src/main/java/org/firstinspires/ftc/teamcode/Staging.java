@@ -9,8 +9,9 @@ import com.qualcomm.robotcore.hardware.HardwareMap;
 /**
  * The staging motor and its two continuous rotation servos, always run together.
  * Positive power feeds the flywheel; negative backs balls away from it.
+ * OpModes run it through {@link StagingGate}, which holds balls back until the flywheel is ready.
  */
-public class Staging {
+class Staging {
 
     public static final String SERVO_LEFT_NAME = "StagingSL";
     public static final String SERVO_RIGHT_NAME = "StagingSR";
@@ -23,7 +24,7 @@ public class Staging {
     private final CRServo left;
     private final CRServo right;
 
-    public Staging(HardwareMap hardwareMap, String motorName, boolean motorReversed) {
+    Staging(HardwareMap hardwareMap, String motorName, boolean motorReversed) {
         motor = hardwareMap.get(DcMotorEx.class, motorName);
         motor.setDirection(direction(motorReversed));
         motor.setMode(DcMotor.RunMode.RUN_WITHOUT_ENCODER);
@@ -35,14 +36,14 @@ public class Staging {
         right.setDirection(direction(SERVO_RIGHT_REVERSED));
     }
 
-    public void setPower(double power) {
+    void setPower(double power) {
         motor.setPower(power);
         left.setPower(power);
         right.setPower(power);
     }
 
     /** The motor's power; the servos are always given the same. */
-    public double getPower() {
+    double getPower() {
         return motor.getPower();
     }
 

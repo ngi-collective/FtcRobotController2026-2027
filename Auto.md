@@ -110,6 +110,10 @@ so use OpMode 3 there.
 4) Shoot preloaded pollen
 5) Park
 
+## OpMode 6) Park only (`… Park`)
+
+1) Park right away, without shooting
+
 ## Not part of this strategy
 
 - `SweepAndShootAuto` is a demo for the sim.
@@ -120,10 +124,9 @@ This section is for whoever changes the AUTO code.
 
 ### The Pedro AUTOs
 
-- **All 14 are two classes.** `pedroPathing/AllianceAuto` runs OpModes 1–3 (`Routine.FULL`,
-  `Routine.PRELOAD_AND_PARK`) and `pedroPathing/TipAwareAuto` runs OpModes 4 and 5. Each OpMode is
-  a one-line subclass naming its alliance, start and routine. `Routine.PARK` (drive straight to
-  the LOADING ZONE, fire nothing) exists but no OpMode uses it.
+- **All 18 are two classes.** `pedroPathing/AllianceAuto` runs OpModes 1–3 and 6 (`Routine.FULL`,
+  `Routine.PRELOAD_AND_PARK`, `Routine.PARK`) and `pedroPathing/TipAwareAuto` runs
+  OpModes 4 and 5. Each OpMode is a one-line subclass naming its alliance, start and routine.
 - **One route, written in red's numbers.** Blue turns it half a turn about field centre. Pedro
   inches are the field frame plus 72, so red is `x < 72` and the walls are at 1.5 and 142.5 (the
   field is 141 in). Every path keeps the whole chassis, turns included, clear of the rear-wall
@@ -134,6 +137,8 @@ This section is for whoever changes the AUTO code.
   The shot then settles on `FRONT_WALL_SHOT` or `REAR_WALL_SHOT`, 0.4 in inside the wall, so the
   follower holds the chassis flat against it: within 0.75 in for 0.25 s, giving up after 1.5 s.
   `shootCommand` then spins the flywheel up for at least 0.5 s before staging feeds.
+- **Staging waits for the flywheel.** Every OpMode with staging runs it through `StagingGate`, which
+  feeds only while the flywheel reads 96–102% of its target and pauses through any dip.
 - **Each path gives up after 5 s**, so a robot held short by a wall still reaches the end. The
   OpMode ends itself when the routine does.
 - **The clock:** a trip starts only if it, 1.5 s to settle and spin up, 3 s of feeding and
