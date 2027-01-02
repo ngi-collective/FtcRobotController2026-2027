@@ -8,10 +8,14 @@ import static com.pedropathing.ivy.groups.Groups.sequential;
 import static com.pedropathing.ivy.pedro.PedroCommands.follow;
 import static org.firstinspires.ftc.teamcode.IntakeCommands.startIntake;
 import static org.firstinspires.ftc.teamcode.IntakeCommands.stopIntake;
+import static org.firstinspires.ftc.teamcode.pedroPathing.AllianceAuto.AUTO_MS;
 import static org.firstinspires.ftc.teamcode.pedroPathing.AllianceAuto.FLOWER_DWELL_MS;
+import static org.firstinspires.ftc.teamcode.pedroPathing.AllianceAuto.FLOWER_TRIP_MS;
 import static org.firstinspires.ftc.teamcode.pedroPathing.AllianceAuto.FRONT_START;
 import static org.firstinspires.ftc.teamcode.pedroPathing.AllianceAuto.FRONT_WALL_SHOT;
+import static org.firstinspires.ftc.teamcode.pedroPathing.AllianceAuto.GARDEN_TO_FRONT_MS;
 import static org.firstinspires.ftc.teamcode.pedroPathing.AllianceAuto.METRES_PER_INCH;
+import static org.firstinspires.ftc.teamcode.pedroPathing.AllianceAuto.PARK_MS;
 import static org.firstinspires.ftc.teamcode.pedroPathing.AllianceAuto.PATH_TIMEOUT_MS;
 import static org.firstinspires.ftc.teamcode.pedroPathing.AllianceAuto.PRELOAD_RIGHT_DELAY_MS;
 import static org.firstinspires.ftc.teamcode.pedroPathing.AllianceAuto.REAR_CLEAR;
@@ -56,17 +60,18 @@ import java.util.List;
  * side (for red; blue's are turned half a turn, so "front" is the side its default raised CELL
  * faces) and {@link AllianceAuto#REAR_START}, against the rear wall, behind it. At START the
  * raised CELL faces the front, the match-start arrangement, and the selected OpMode says where the
- * robot starts, so the camera is not read during INIT. Before every shot it looks
- * ({@link RaisedCellWatch}), and if the CELL has turned away &mdash; a TIP,
+ * robot starts, so the camera is not read during INIT. It looks before every shot, during it, and
+ * while it waits ({@link RaisedCellWatch}), and if the CELL has turned away &mdash; a TIP,
  * ours or anyone's &mdash; it drives round to the other side when at least
  * {@link #SWITCH_SIDES_MIN_REMAINING_MS} of the AUTO is left, and otherwise parks without
  * shooting at a CELL that scores nothing. A dead camera never turns the robot round: with no
  * frames it keeps to the match-start arrangement, or to whatever it last saw.</p>
  *
  * <p>{@link Routine#FULL} collects from the GARDEN and the alliance-wall FLOWER one at a time,
- * shooting after each, and only when shooting from the front: both are on that side, and a trip
- * from the rear does not fit in an AUTO. Each trip starts only if it, its shot and the park still
- * fit ({@link #GARDEN_TRIP_MS}, {@link #FLOWER_TRIP_MS}, {@link #PARK_MS}).
+ * shooting after each, and only when it is at the front: both are on that side, and a trip
+ * from the rear does not fit in an AUTO. Our own pre-loads can TIP the HIVE, and the GARDEN's
+ * POLLEN then go straight round to the rear. Each trip starts only if it, a shot of at least
+ * {@link AllianceAuto#MIN_FEED_MS} and the park still fit.
  * {@link Routine#PRELOAD_AND_PARK} shoots the pre-loads and parks; a Right start drives round
  * first if it must, then holds its first shot until 15 s after START.</p>
  *
@@ -90,31 +95,32 @@ public abstract class TipAwareAuto extends LinearOpMode {
         PRELOAD_AND_PARK
     }
 
-    /** An AUTO is 30 s; everything is timed against this from START. */
-    static final long AUTO_MS = 30_000;
+    /**
+     * Driving round the HIVE takes 5.5&ndash;7 s in the sim. With this much left there is still
+     * time to feed a couple of balls and PARK; the shot is cut to whatever is left.
+     */
+    static final long SWITCH_SIDES_MIN_REMAINING_MS = 13_500;
 
     /**
-     * Driving round the HIVE takes 7&ndash;8 s, the look up to 1 s, a shot 5 s and parking
-     * 3&ndash;5 s (measured in the sim), so a switch with less than this left would not PARK.
+     * To the GARDEN, the sweep, and on round the HIVE to the rear wall, for when the raised CELL
+     * faces that way, in milliseconds: 7.5 s in the sim.
      */
-    static final long SWITCH_SIDES_MIN_REMAINING_MS = 18_000;
+    static final long GARDEN_TO_REAR_MS = 9_000;
 
     /**
-     * One trip to the GARDEN, the sweep, back to {@link AllianceAuto#SHOOT}, the look and the
-     * shot, in milliseconds: 12&ndash;19 s in the sim, the long end when the sweep jams POLLEN
-     * against the wall and runs to its timeout.
+     * A TIP seen before the shot has fed this long, in milliseconds, stops it: the balls still
+     * aboard are worth taking round. Later than this the shot runs on and empties the robot, so
+     * that it neither drives round with nothing nor collects four more on top of what it holds
+     * (G407).
      */
-    static final long GARDEN_TRIP_MS = 17_000;
+    static final long ABANDON_SHOT_BEFORE_MS = 2_500;
 
     /**
-     * The same for the FLOWER: there, 1.5 s of intake, back, the look and the shot. Estimated
-     * from the legs' sim times (about 3.5 s each way), not yet measured as a whole: after a
-     * GARDEN trip there is never this much left, so no test reaches it.
+     * How long the raised CELL must stay out of view during a shot, in milliseconds, on top of
+     * {@link RaisedCellWatch#LOOK_MS}, to count as a TIP: balls leave in front of the camera and
+     * can hide it for a moment.
      */
-    static final long FLOWER_TRIP_MS = 15_000;
-
-    /** From {@link AllianceAuto#SHOOT} to the LOADING ZONE, in milliseconds, rounded up. */
-    static final long PARK_MS = 5_000;
+    static final long SHOT_TURNED_AWAY_MS = 500;
 
     /**
      * Longest the drive round the HIVE, one leg of it, may take, in milliseconds.
@@ -186,8 +192,8 @@ public abstract class TipAwareAuto extends LinearOpMode {
         follower.setPose(here);
         follower.update();
 
-        // The camera is only for the looks before each shot: which side the raised CELL faces at
-        // START is the match-start arrangement, and the selected OpMode says where we start.
+        // The camera is only for the looks before and during shots: which side the raised CELL
+        // faces at START is the match-start arrangement, and the selected OpMode says where we start.
         // Detection is heavy work for the Control Hub and slows every loop the follower runs.
         camera = openCamera();
         detect(false);
@@ -224,15 +230,7 @@ public abstract class TipAwareAuto extends LinearOpMode {
         }
         if (routine == Routine.PRELOAD_AND_PARK) {
             if (startSpot == Start.REAR) {
-                long wait = (long) PRELOAD_RIGHT_DELAY_MS - (AUTO_MS - remainingMs());
-                if (wait > 0) {
-                    mark("waiting until 15 s");
-                    // Wait pressed against the wall: held at the end of the drive round, it
-                    // wobbled against the wall for the whole wait.
-                    run(AllianceAuto.settleAt(follower, wallShot()));
-                    run(waitMs(Math.max(0, (long) PRELOAD_RIGHT_DELAY_MS
-                            - (AUTO_MS - remainingMs()))));
-                }
+                waitFacingTheRaisedCell();
             }
             lookAndShoot("shooting the pre-loads");
             park();
@@ -244,14 +242,14 @@ public abstract class TipAwareAuto extends LinearOpMode {
         }
         // One collection per shot, GARDEN first, each only if it, its shot and the park still fit.
         // Only from the front: both are on that side, and a trip from the rear does not fit.
-        if (canCollect(GARDEN_TRIP_MS)) {
+        if (canCollect(raisedFront ? GARDEN_TO_FRONT_MS : GARDEN_TO_REAR_MS)) {
             collectFromGarden();
             if (!lookAndShoot("shooting the GARDEN's POLLEN")) {
                 park();
                 return;
             }
         }
-        if (canCollect(FLOWER_TRIP_MS)) {
+        if (raisedFront && canCollect(FLOWER_TRIP_MS)) {
             collectFromFlower();
             lookAndShoot("shooting the FLOWER's POLLEN");
         }
@@ -259,16 +257,49 @@ public abstract class TipAwareAuto extends LinearOpMode {
     }
 
     /**
-     * Looks again, then shoots, drives round and shoots, or gives up.
+     * Holds the shooting spot until 15 s after START, following the raised CELL round if it turns
+     * away. Left until the wait was over, a TIP in it would leave too little time to respond.
+     */
+    private void waitFacingTheRaisedCell() {
+        // One drive round per sighting: if it is not there from this side either, something is in
+        // the way, and lookAndShoot has the last word.
+        boolean mayFollow = true;
+        // Pressed against the wall: held at the end of the drive round, it wobbled against the
+        // wall for the whole wait.
+        run(AllianceAuto.settleAt(follower, wallShot()));
+        while (opModeIsActive() && AUTO_MS - remainingMs() < PRELOAD_RIGHT_DELAY_MS) {
+            RaisedCellWatch.Reading reading = recheck("waiting until 15 s");
+            decision = describe(reading) + " from the " + sideName(atFront);
+            if (reading == RaisedCellWatch.Reading.FACING) {
+                raisedFront = atFront;
+                mayFollow = true;
+            } else if (reading == RaisedCellWatch.Reading.BEHIND && mayFollow
+                    // Look twice: a partner crossing in front of the camera is not a TIP.
+                    && recheck("waiting until 15 s") == RaisedCellWatch.Reading.BEHIND) {
+                raisedFront = !atFront;
+                mayFollow = false;
+                mark("the raised CELL turned to the " + sideName(raisedFront) + "; driving round");
+                driveToOtherSide();
+                run(AllianceAuto.settleAt(follower, wallShot()));
+            }
+        }
+    }
+
+    /**
+     * Looks again, then shoots, drives round and shoots, or gives up. A CELL that turns away early
+     * in the shot sends the rest of the balls round to it.
      *
-     * @return false if it gave up on this shot for want of time, so the caller should park
+     * @return false if it gave up on this shot, or staging ran for less than
+     *     {@link shootCommand#EMPTY_MS}: balls may still be aboard, so the caller should park and
+     *     not collect more (G407)
      */
     private boolean lookAndShoot(String label) {
+        long fedMs = 0;
         for (int switched = 0; ; switched++) {
             // A drive can end a few inches short of its spot, and this robot cannot shoot on the
             // move: settle on it first.
             run(AllianceAuto.settleAt(follower, wallShot()));
-            RaisedCellWatch.Reading reading = recheck();
+            RaisedCellWatch.Reading reading = recheck("looking for the raised CELL");
             boolean facing = reading == RaisedCellWatch.Reading.FACING
                     || reading == RaisedCellWatch.Reading.NO_CAMERA;
             if (!facing) {
@@ -276,9 +307,13 @@ public abstract class TipAwareAuto extends LinearOpMode {
             }
             decision = describe(reading) + " from the " + sideName(atFront);
             if (facing) {
+                raisedFront = atFront;
                 mark(label);
-                run(new shootCommand(flywheel, staging));
-                return true;
+                long fed = shootWatching(shootCommand.FEED_MS - fedMs);
+                fedMs += fed;
+                if (raisedFront == atFront || fed >= ABANDON_SHOT_BEFORE_MS) {
+                    return fedMs >= shootCommand.EMPTY_MS;
+                }
             }
             // One drive round per shot: a CELL that is not there from either side is behind
             // something, and another lap would only use up the AUTO.
@@ -292,9 +327,48 @@ public abstract class TipAwareAuto extends LinearOpMode {
         }
     }
 
+    /**
+     * Shoots for up to {@code feedMs}, less if the park needs the time, watching the raised CELL.
+     * Sets {@link #raisedFront} if it turns away, and stops at once if that is before
+     * {@link #ABANDON_SHOT_BEFORE_MS} and there is still time to drive round.
+     *
+     * @return how long staging ran, in milliseconds
+     */
+    private long shootWatching(long feedMs) {
+        long room = remainingMs() - PARK_MS;
+        if (room <= shootCommand.SPIN_UP_MIN_MS) {
+            return 0;
+        }
+        shootCommand shot = new shootCommand(flywheel, staging, feedMs);
+        long[] fed = {0};
+        long[] awaySince = {-1};
+        boolean[] turnedAway = {false};
+        // The robot is standing still, so the slower loops detection costs do no harm here.
+        detect(true);
+        watch.restart(now());
+        run(race(shot, waitMs(room), Command.build().setDone(() -> {
+            look();
+            fed[0] = shot.fedMs();
+            if (watch.reading(now()) != RaisedCellWatch.Reading.BEHIND) {
+                awaySince[0] = -1;
+            } else if (awaySince[0] < 0) {
+                awaySince[0] = now();
+            }
+            turnedAway[0] = awaySince[0] >= 0 && now() - awaySince[0] >= SHOT_TURNED_AWAY_MS;
+            return turnedAway[0] && fed[0] < ABANDON_SHOT_BEFORE_MS
+                    && remainingMs() >= SWITCH_SIDES_MIN_REMAINING_MS;
+        })));
+        detect(false);
+        if (turnedAway[0]) {
+            raisedFront = !atFront;
+            decision = describe(RaisedCellWatch.Reading.BEHIND) + " from the " + sideName(atFront);
+        }
+        return fed[0];
+    }
+
     /** Up to {@link #RECHECK_TIMEOUT_MS} of looking from where the robot stands. */
-    private RaisedCellWatch.Reading recheck() {
-        mark("looking for the raised CELL");
+    private RaisedCellWatch.Reading recheck(String label) {
+        mark(label);
         detect(true);
         long started = now();
         watch.restart(started);
@@ -312,14 +386,16 @@ public abstract class TipAwareAuto extends LinearOpMode {
     private void detect(boolean on) {
         if (camera != null) {
             camera.setProcessorEnabled(tags, on);
+            // The last frame of the previous look may still be waiting to be read: drop it.
+            tags.getFreshDetections();
         }
     }
 
     private boolean canCollect(long tripMs) {
-        return raisedFront && atFront && remainingMs() >= tripMs + PARK_MS;
+        return atFront && AllianceAuto.fits(tripMs, remainingMs());
     }
 
-    /** From the front shooting spot: the GARDEN's line of POLLEN, and back. */
+    /** From the front shooting spot: the GARDEN's POLLEN, and on to the raised CELL's side. */
     private void collectFromGarden() {
         mark("sweeping the GARDEN");
         drive(AllianceAuto.toGarden(alliance, here));
@@ -329,6 +405,10 @@ public abstract class TipAwareAuto extends LinearOpMode {
 
         mark("returning to shoot");
         drive(AllianceAuto.gardenToClear(alliance));
+        if (!raisedFront) {
+            driveUpToRearWall(pose(alliance, AllianceAuto.GARDEN_CLEAR));
+            return;
+        }
         drive(AllianceAuto.clearToShot(alliance));
         arrive(true, pose(alliance, SHOOT));
     }
@@ -350,17 +430,11 @@ public abstract class TipAwareAuto extends LinearOpMode {
     private void driveToOtherSide() {
         Pose rearClear = pose(alliance, REAR_CLEAR);
         if (atFront) {
-            Pose rearSpot = pose(alliance, REAR_START);
             Pose turned = alliance.of(26, 44, 180);
-            // Up off the wall and over to the alliance-wall side, turning to face it...
+            // Up off the wall and over to the alliance-wall side, turning to face it.
             drive(Paths.curve(here, alliance.of(56, 28, 0), alliance.of(34, 34, 0), turned)
                     .linear(here, turned));
-            // ...up that side at x 26, turning to face the rear wall...
-            drive(Paths.curve(turned, alliance.of(26, 100, 0), rearClear)
-                    .linear(turned, rearClear), AROUND_HIVE_TIMEOUT_MS);
-            // ...and straight back onto it.
-            drive(ontoRearWall(rearClear, rearSpot));
-            arrive(false, rearSpot);
+            driveUpToRearWall(turned);
         } else {
             Pose shoot = pose(alliance, SHOOT);
             drive(leaveRearWall(rearClear));
@@ -368,6 +442,19 @@ public abstract class TipAwareAuto extends LinearOpMode {
                     .linear(rearClear, shoot), AROUND_HIVE_TIMEOUT_MS);
             arrive(true, shoot);
         }
+    }
+
+    /**
+     * From the alliance-wall side of the HIVE, facing that wall: up that side at x 26, turning to
+     * face the HIVE, and straight back onto the rear wall.
+     */
+    private void driveUpToRearWall(Pose from) {
+        Pose rearClear = pose(alliance, REAR_CLEAR);
+        Pose rearSpot = pose(alliance, REAR_START);
+        drive(Paths.curve(from, alliance.of(26, 100, 0), rearClear)
+                .linear(from, rearClear), AROUND_HIVE_TIMEOUT_MS);
+        drive(ontoRearWall(rearClear, rearSpot));
+        arrive(false, rearSpot);
     }
 
     /** The half of the LOADING ZONE nearer where this OpMode started, from either side. */

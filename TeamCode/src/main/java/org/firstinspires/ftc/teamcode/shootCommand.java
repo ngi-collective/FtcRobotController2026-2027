@@ -16,8 +16,8 @@ import java.util.Set;
  * Staging only ever feeds while the flywheel reads {@value #MIN_READY_FRACTION}&ndash;
  * {@value #MAX_READY_FRACTION} of its target (see {@link #flywheelReady}), and pauses through any
  * dip out of that window. Feeding starts once the flywheel has run for {@link #SPIN_UP_MIN_MS}
- * and is in the window, and lasts {@link #FEED_MS}. The minimum also lets
- * the chassis settle on its spot before anything leaves.</p>
+ * and is in the window, and lasts {@link #FEED_MS} unless the caller gives
+ * another length. The minimum also lets the chassis settle on its spot before anything leaves.</p>
  *
  * <p>A flywheel that has not reached the window after {@link #SPIN_UP_MAX_MS} gives up the shot
  * rather than feed it: the routine moves on with the balls still aboard.</p>
@@ -45,6 +45,12 @@ public class shootCommand implements Command {
 
     /** How long staging feeds once the flywheel is up to speed, in milliseconds. */
     public static final long FEED_MS = 7000;
+
+    /**
+     * Least staging must have run for the robot to count as empty, in milliseconds. Four balls
+     * leave within about 3.2 s in the sim; not yet timed on the real robot.
+     */
+    public static final long EMPTY_MS = 3500;
 
     /**
      * The hub's velocity loop gains, written on every INIT because the hub keeps whatever was
@@ -77,11 +83,29 @@ public class shootCommand implements Command {
     private final DcMotorEx flywheel;
     private final CRServo staging;
     private long startTime;
-    private long feedingSince;
+    private final long feedMs;
+    private long feedingSince = -1;
+    private long poweredMs;
+    /** When staging was last seen running, or -1 while it is stopped. */
+    private long poweredAt = -1;
 
     public shootCommand(DcMotorEx flywheel, CRServo staging) {
+        this(flywheel, staging, FEED_MS);
+    }
+
+    /** A shot that feeds for {@code feedMs} instead, for a robot short of time or balls. */
+    public shootCommand(DcMotorEx flywheel, CRServo staging, long feedMs) {
         this.flywheel = flywheel;
         this.staging = staging;
+        this.feedMs = feedMs;
+    }
+
+    /**
+     * How long staging has run in this shot, in milliseconds. Pauses for a flywheel out of its
+     * window do not count: nothing leaves during them.
+     */
+    public long fedMs() {
+        return poweredMs;
     }
 
     /**
@@ -124,6 +148,8 @@ public class shootCommand implements Command {
     public void start() {
         startTime = System.currentTimeMillis();
         feedingSince = -1;
+        poweredMs = 0;
+        poweredAt = -1;
     }
 
     @Override
@@ -134,13 +160,18 @@ public class shootCommand implements Command {
         if (feedingSince < 0 && now - startTime >= SPIN_UP_MIN_MS && ready) {
             feedingSince = now;
         }
-        staging.setPower(feedingSince >= 0 && ready ? 1.0 : 0.0);
+        if (poweredAt >= 0) {
+            poweredMs += now - poweredAt;
+        }
+        boolean feed = feedingSince >= 0 && ready;
+        poweredAt = feed ? now : -1;
+        staging.setPower(feed ? 1.0 : 0.0);
     }
 
     @Override
     public boolean done() {
         long now = System.currentTimeMillis();
-        return feedingSince >= 0 ? now - feedingSince >= FEED_MS
+        return feedingSince >= 0 ? now - feedingSince >= feedMs
                 : now - startTime >= SPIN_UP_MAX_MS;
     }
 

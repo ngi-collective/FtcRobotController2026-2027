@@ -22,8 +22,8 @@ import org.firstinspires.ftc.robotcore.external.navigation.AngleUnit;
  * relative to the robot comes off the field drawing. That is not a weaker way of aiming than
  * {@link AimedLauncherTeleOp}'s: it works before the robot has moved and with no tag in view, and
  * it goes through the same {@link ShotSolver}. Only the source of the range differs &mdash; which
- * is also the weakness, and {@code SweepAndShootAutoTest} pins it: set the robot down half a metre
- * off its square and this routine throws every ball onto the tiles, cheerfully.</p>
+ * is also the weakness: set the robot down half a metre off its square and this routine
+ * throws every ball onto the tiles, cheerfully.</p>
  *
  * <p>The start square puts the muzzle near <b>twice the minimum distance</b>, where a steep lob
  * needs the least speed and cares least about being wrong. That is why both rows score: they are
