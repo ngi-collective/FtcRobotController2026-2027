@@ -124,6 +124,32 @@ public class IamYouHeadlessTest {
         }
     }
 
+    /**
+     * Field-centric has to survive a match's worth of spinning: a heading that gains or loses a few percent per turn
+     * passes at every heading of a single turn and is a quarter turn out after six.
+     */
+    @Test
+    public void forwardStillDrivesDownfieldAfterSpinningSeveralFullTurns() {
+        launchAndStart();
+        harness.gamepad1().right_stick_x = -0.6f;
+        double turned = 0.0;
+        double last = hardware.drive().pose().headingDegrees();
+        for (int tick = 0; tick < 1500 && turned < 5 * 360.0; tick++) {
+            step();
+            double now = hardware.drive().pose().headingDegrees();
+            turned += AngleUnit.normalizeDegrees(now - last);
+            last = now;
+        }
+        release();
+        assertTrue(turned >= 5 * 360.0, "the robot should have spun five turns, it turned " + turned);
+
+        hardware.drive().setPose(new Pose2d(0.0, 0.0, hardware.drive().pose().heading()));
+        Pose2d forward = drive(0.0, -1.0, 0.0f, 0.4);
+        double offLine = Math.toDegrees(Math.atan2(forward.y(), forward.x()));
+        assertEquals(0.0, offLine, 8.0, "forward drove " + offLine + " degrees off downfield after "
+                + turned + " degrees of turning");
+    }
+
     @Test
     public void withTheFlywheelOnItTurnsOntoThePickedAlliancesRaisedCell() {
         launch(new iamyou(), true);
