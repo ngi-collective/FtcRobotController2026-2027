@@ -29,17 +29,26 @@ import java.util.Locale;
 
 /**
  * The whole I AM YOU TeleOp in one file: hardware setup, field-centric drive math, intake and flywheel control.
- * One controller, field-centric, heading from the goBILDA Pinpoint (the Control Hub's IMU is only a backup).
+ * Two controllers (main driver and assistant), field-centric, heading from the goBILDA Pinpoint (the Control Hub's IMU is only a backup).
  *
  * Wiring (robot configuration names):
  *   Control Hub motors ...... 0 FL, 1 FR, 2 BL, 3 BR
  *   Expansion Hub motors .... 0 IntakeM, 1 Outtake (the flywheel), and Staging on any free port
- *   Servos .................. StagingSL, StagingSR (continuous rotation; they always spin with Staging)
+ *   Servos .................. StagingSL (left), StagingSR (right), StagingST (top), on any free servo ports. All three
+ *                             are continuous rotation and always spin with the Staging motor (see Staging)
  *   Control Hub I2C bus 0 ... imu (the hub's built-in IMU, used as a heading backup)
  *   I2C ..................... pinpoint (goBILDA Pinpoint with two odometry pods)
  *   USB ..................... Webcam 1 (looks forward, tilted 45 degrees up at the CELLs' tags; optional, aiming is off without it)
  *
- * Controls: see CONTROLS.md.
+ * Controls: see CONTROLS.md. The ones that run staging, all on gamepad 1:
+ *   Right trigger ........... shoot (hold): spins the flywheel up, then feeds it
+ *   Left bumper ............. intake reverse (hold): staging backs away from the flywheel too
+ *   B ....................... staging backwards only (hold)
+ *   Backwards wins over shooting. The right bumper (intake inward) does not move staging.
+ *
+ * Staging gate: the staging motor and servos only run through {@link StagingGate}. It feeds only while the flywheel
+ * reads 96-102% of its target speed, checked every loop, so feeding pauses by itself if the wheel slows down during a
+ * shot. Meanwhile telemetry shows "LOCKED: flywheel not at speed". Running backwards is never locked.
  */
 @TeleOp(name = "I AM YOU (2 controllers)")
 public class iamyou extends LinearOpMode {
@@ -57,13 +66,13 @@ public class iamyou extends LinearOpMode {
     public static final String WEBCAM_NAME = "Webcam 1";
 
     /**
-     * Flip this if positive power (right trigger) spits pieces out instead of pulling them in.
+     * Flip this if positive power (right bumper) spits pieces out instead of pulling them in.
      * With a big-gear-drives-small-gear mesh the roller turns opposite to the motor, so
      * the first run may need this set to true.
      */
     public static final boolean INTAKE_REVERSED = true;
 
-    /** Flip this if the Staging motor moves pieces away from the flywheel while intaking. */
+    /** Flip this if the Staging motor moves pieces away from the flywheel while shooting (right trigger). The servos have their own flags in Staging. */
     public static final boolean STAGING_REVERSED = true;
 
     /** Flip this if the flywheel spins backwards. */
@@ -144,6 +153,7 @@ public class iamyou extends LinearOpMode {
         requireDevice(DcMotorEx.class, STAGING_NAME, missing);
         requireDevice(CRServo.class, Staging.SERVO_LEFT_NAME, missing);
         requireDevice(CRServo.class, Staging.SERVO_RIGHT_NAME, missing);
+        requireDevice(CRServo.class, Staging.SERVO_TOP_NAME, missing);
         String pinpointName = Constants.localizerConfig.name.get();
         if (usePinpoint()) {
             requireDevice(GoBildaPinpointDriver.class, pinpointName, missing);
@@ -227,7 +237,7 @@ public class iamyou extends LinearOpMode {
         // Coast to a stop: braking a spinning flywheel hard is a shock load on the motor and gears.
         outtake.setZeroPowerBehavior(DcMotor.ZeroPowerBehavior.FLOAT);
 
-        // ================= STAGING (MOTOR + 2 SERVOS) =================
+        // ================= STAGING (MOTOR + 3 SERVOS) =================
         // Feeds only while the flywheel is up to speed.
         StagingGate staging = new StagingGate(hardwareMap, STAGING_NAME, STAGING_REVERSED, outtake);
 
@@ -537,9 +547,6 @@ public class iamyou extends LinearOpMode {
                 IntakeResult intakeResult = intakeLogic.update(
                         g1.right_bumper ? 1.0 : 0.0, g1.left_bumper, intakeAmps, dt);
                 intake.setPower(intakeResult.power);
-
-                // Staging feeds forward on intake and backward on outtake, with the intake motor.
-                double stagingPower = Math.max(-1.0, Math.min(1.0, intakeResult.power));
 
                 lastIntakePower = intakeResult.power;
 

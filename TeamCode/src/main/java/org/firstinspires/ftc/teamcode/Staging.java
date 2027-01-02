@@ -7,7 +7,7 @@ import com.qualcomm.robotcore.hardware.DcMotorSimple;
 import com.qualcomm.robotcore.hardware.HardwareMap;
 
 /**
- * The staging motor and its two continuous rotation servos, always run together.
+ * The staging motor and its three continuous rotation servos (left, right and top), always run together.
  * Positive power feeds the flywheel; negative backs balls away from it.
  * OpModes run it through {@link StagingGate}, which holds balls back until the flywheel is ready.
  */
@@ -15,14 +15,17 @@ class Staging {
 
     public static final String SERVO_LEFT_NAME = "StagingSL";
     public static final String SERVO_RIGHT_NAME = "StagingSR";
+    public static final String SERVO_TOP_NAME = "StagingST";
 
-    /** Flip either one if that servo moves balls away from the flywheel while the motor feeds. */
+    /** Flip any one if that servo moves balls away from the flywheel while the motor feeds. */
     public static final boolean SERVO_LEFT_REVERSED = false;
     public static final boolean SERVO_RIGHT_REVERSED = true;
+    public static final boolean SERVO_TOP_REVERSED = false;
 
     private final DcMotorEx motor;
     private final CRServo left;
     private final CRServo right;
+    private final CRServo top;
 
     Staging(HardwareMap hardwareMap, String motorName, boolean motorReversed) {
         motor = hardwareMap.get(DcMotorEx.class, motorName);
@@ -34,12 +37,15 @@ class Staging {
         left.setDirection(direction(SERVO_LEFT_REVERSED));
         right = hardwareMap.get(CRServo.class, SERVO_RIGHT_NAME);
         right.setDirection(direction(SERVO_RIGHT_REVERSED));
+        top = hardwareMap.get(CRServo.class, SERVO_TOP_NAME);
+        top.setDirection(direction(SERVO_TOP_REVERSED));
     }
 
     void setPower(double power) {
         motor.setPower(power);
         left.setPower(power);
         right.setPower(power);
+        top.setPower(power);
     }
 
     /** The motor's power; the servos are always given the same. */

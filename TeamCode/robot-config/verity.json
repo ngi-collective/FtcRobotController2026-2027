@@ -77,7 +77,8 @@
       }
     },
     "StagingSL": { "type": "continuous" },
-    "StagingSR": { "type": "continuous" }
+    "StagingSR": { "type": "continuous" },
+    "StagingST": { "type": "continuous" }
   },
   "sensors": {
     "intakeTouch": {
