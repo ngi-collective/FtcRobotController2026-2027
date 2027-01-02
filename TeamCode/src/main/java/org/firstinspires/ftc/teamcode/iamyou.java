@@ -216,9 +216,6 @@ public class iamyou extends LinearOpMode {
         intake.setMode(DcMotor.RunMode.RUN_WITHOUT_ENCODER);
         intake.setZeroPowerBehavior(DcMotor.ZeroPowerBehavior.BRAKE);
 
-        // ================= STAGING (MOTOR + 2 SERVOS) =================
-        Staging staging = new Staging(hardwareMap, STAGING_NAME, STAGING_REVERSED);
-
         // ================= FLYWHEEL (OUTTAKE MOTOR) =================
         DcMotorEx outtake = hardwareMap.get(DcMotorEx.class, OUTTAKE_NAME);
         outtake.setDirection(OUTTAKE_REVERSED ? DcMotorSimple.Direction.REVERSE : DcMotorSimple.Direction.FORWARD);
@@ -229,6 +226,10 @@ public class iamyou extends LinearOpMode {
         boolean flywheelVelocityMode = false;
         // Coast to a stop: braking a spinning flywheel hard is a shock load on the motor and gears.
         outtake.setZeroPowerBehavior(DcMotor.ZeroPowerBehavior.FLOAT);
+
+        // ================= STAGING (MOTOR + 2 SERVOS) =================
+        // Feeds only while the flywheel is up to speed.
+        StagingGate staging = new StagingGate(hardwareMap, STAGING_NAME, STAGING_REVERSED, outtake);
 
         boolean wasReady = false;
 
@@ -561,13 +562,12 @@ public class iamyou extends LinearOpMode {
                 }
 
                 // ---- Staging ----
-                // Separate from the intake. The right trigger feeds, but only while the flywheel is in shootCommand's
-                // ready window (96-102% of its target), so holding it spins up and then fires. Intake reverse (left
-                // bumper) and B run it backwards, away from the flywheel, and always run.
+                // Separate from the intake. The right trigger feeds, but only while StagingGate reads the
+                // flywheel as ready (96-102% of its target), so holding it spins up and then fires. Intake reverse
+                // (left bumper) and B run it backwards, away from the flywheel, and always run.
                 double stagingCommand = g1.left_bumper || g1.b ? -1.0 : shooting ? 1.0 : 0.0;
-                boolean stagingRefused = stagingCommand > 0.0
-                        && !shootCommand.flywheelReady(flywheelTicksPerSec, flywheelTarget);
-                staging.setPower(stagingRefused ? 0.0 : stagingCommand);
+                staging.setFlywheelTarget(flywheelTarget);
+                boolean stagingRefused = !staging.setPower(stagingCommand);
                 boolean flywheelReady = outtakeLogic.isReady();
                 if (flywheelReady && !wasReady) {
                     gamepad1.rumble(200);

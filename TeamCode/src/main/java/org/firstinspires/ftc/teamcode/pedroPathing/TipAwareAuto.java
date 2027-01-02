@@ -43,7 +43,7 @@ import org.firstinspires.ftc.teamcode.CellAimer;
 import org.firstinspires.ftc.teamcode.LaunchGeometry;
 import org.firstinspires.ftc.teamcode.LensMount;
 import org.firstinspires.ftc.teamcode.RaisedCellWatch;
-import org.firstinspires.ftc.teamcode.Staging;
+import org.firstinspires.ftc.teamcode.StagingGate;
 import org.firstinspires.ftc.teamcode.iamyou;
 import org.firstinspires.ftc.teamcode.shootCommand;
 import org.firstinspires.ftc.vision.VisionPortal;
@@ -141,7 +141,7 @@ public abstract class TipAwareAuto extends LinearOpMode {
     private Follower follower;
     private DcMotorEx flywheel;
     private DcMotorEx intake;
-    private Staging staging;
+    private StagingGate staging;
     private AprilTagProcessor tags;
     private final LensMount mount = LaunchGeometry.camera();
     private VisionPortal camera;
@@ -176,10 +176,11 @@ public abstract class TipAwareAuto extends LinearOpMode {
         Scheduler.reset();
         follower = Constants.createFollower(hardwareMap);
         flywheel = hardwareMap.get(DcMotorEx.class, iamyou.OUTTAKE_NAME);
-        staging = new Staging(hardwareMap, iamyou.STAGING_NAME, iamyou.STAGING_REVERSED);
         intake = hardwareMap.get(DcMotorEx.class, iamyou.INTAKE_NAME);
         flywheel.setDirection(direction(iamyou.OUTTAKE_REVERSED));
         shootCommand.configure(flywheel);
+        staging = new StagingGate(hardwareMap, iamyou.STAGING_NAME, iamyou.STAGING_REVERSED,
+                flywheel);
         intake.setDirection(direction(iamyou.INTAKE_REVERSED));
 
         atFront = startSpot == Start.FRONT;

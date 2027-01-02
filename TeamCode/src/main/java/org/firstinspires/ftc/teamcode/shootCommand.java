@@ -12,10 +12,9 @@ import java.util.Set;
  * One shot of everything the robot holds: spin the flywheel up, then run staging to feed it.
  *
  * <p>Spin up first: a ball fed to a wheel still coming up to speed leaves slow and falls short.
- * Staging only ever feeds while the flywheel reads {@value #MIN_READY_FRACTION}&ndash;
- * {@value #MAX_READY_FRACTION} of its target (see {@link #flywheelReady}), and pauses through any
- * dip out of that window. Feeding starts once the flywheel has run for {@link #SPIN_UP_MIN_MS}
- * and is in the window, and lasts {@link #FEED_MS} unless the caller gives
+ * {@link StagingGate} only lets staging feed while the flywheel is close to its target, and pauses
+ * it through any dip out of that window. Feeding starts once the flywheel has run for
+ * {@link #SPIN_UP_MIN_MS} and is in the window, and lasts {@link #FEED_MS} unless the caller gives
  * another length. The minimum also lets the chassis settle on its spot before anything leaves.</p>
  *
  * <p>A flywheel that has not reached the window after {@link #SPIN_UP_MAX_MS} gives up the shot
@@ -25,12 +24,6 @@ public class shootCommand implements Command {
 
     /** Flywheel target, encoder ticks per second. */
     public static final double TARGET_TICKS_PER_SECOND = 1350;
-
-    /** Least fraction of its target the flywheel may read while staging feeds it. */
-    public static final double MIN_READY_FRACTION = 0.96;
-
-    /** Greatest fraction of its target the flywheel may read while staging feeds it. */
-    public static final double MAX_READY_FRACTION = 1.02;
 
     /** Least it spins up before feeding, in milliseconds, whatever the encoder reads. */
     public static final long SPIN_UP_MIN_MS = 500;
@@ -80,7 +73,7 @@ public class shootCommand implements Command {
     }
 
     private final DcMotorEx flywheel;
-    private final Staging staging;
+    private final StagingGate staging;
     private long startTime;
     private final long feedMs;
     private long feedingSince = -1;
@@ -88,12 +81,12 @@ public class shootCommand implements Command {
     /** When staging was last seen running, or -1 while it is stopped. */
     private long poweredAt = -1;
 
-    public shootCommand(DcMotorEx flywheel, Staging staging) {
+    public shootCommand(DcMotorEx flywheel, StagingGate staging) {
         this(flywheel, staging, FEED_MS);
     }
 
     /** A shot that feeds for {@code feedMs} instead, for a robot short of time or balls. */
-    public shootCommand(DcMotorEx flywheel, Staging staging, long feedMs) {
+    public shootCommand(DcMotorEx flywheel, StagingGate staging, long feedMs) {
         this.flywheel = flywheel;
         this.staging = staging;
         this.feedMs = feedMs;
@@ -105,17 +98,6 @@ public class shootCommand implements Command {
      */
     public long fedMs() {
         return poweredMs;
-    }
-
-    /**
-     * Whether a flywheel reading {@code ticksPerSecond} may be fed: within
-     * {@link #MIN_READY_FRACTION}&ndash;{@link #MAX_READY_FRACTION} of a positive target. A
-     * flywheel with no target is never ready.
-     */
-    public static boolean flywheelReady(double ticksPerSecond, double targetTicksPerSecond) {
-        return targetTicksPerSecond > 0.0
-                && ticksPerSecond >= MIN_READY_FRACTION * targetTicksPerSecond
-                && ticksPerSecond <= MAX_READY_FRACTION * targetTicksPerSecond;
     }
 
     @Override
@@ -155,16 +137,16 @@ public class shootCommand implements Command {
     public void execute() {
         long now = System.currentTimeMillis();
         flywheel.setVelocity(TARGET_TICKS_PER_SECOND);
-        boolean ready = flywheelReady(flywheel.getVelocity(), TARGET_TICKS_PER_SECOND);
-        if (feedingSince < 0 && now - startTime >= SPIN_UP_MIN_MS && ready) {
-            feedingSince = now;
-        }
+        staging.setFlywheelTarget(TARGET_TICKS_PER_SECOND);
         if (poweredAt >= 0) {
             poweredMs += now - poweredAt;
         }
-        boolean feed = feedingSince >= 0 && ready;
-        poweredAt = feed ? now : -1;
-        staging.setPower(feed ? 1.0 : 0.0);
+        boolean wanted = now - startTime >= SPIN_UP_MIN_MS;
+        boolean feeding = staging.setPower(wanted ? 1.0 : 0.0) && wanted;
+        if (feeding && feedingSince < 0) {
+            feedingSince = now;
+        }
+        poweredAt = feeding ? now : -1;
     }
 
     @Override
@@ -177,6 +159,7 @@ public class shootCommand implements Command {
     @Override
     public void end(EndCondition endCondition) {
         flywheel.setVelocity(0);
+        staging.setFlywheelTarget(0);
         staging.setPower(0);
     }
 }

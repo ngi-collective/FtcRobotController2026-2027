@@ -59,6 +59,7 @@ emulator. Package `org.firstinspires.ftc.teamcode` throughout.
 | `PollenTrackerTest` | `PollenTracker`: turning onto POLLEN groups, timeouts, twist limit |
 | `BallDetectorTest` | Ball detector: colour classification and range against rendered ground truth |
 | `CellAimerTest` | `CellAimer`'s turn command: sign, floor, ceiling, bearing |
+| `StagingGateTest` | `StagingGate`: the flywheel speeds, as a share of target, that staging may feed at |
 | `RaisedCellWatchTest` | `RaisedCellWatch`: facing / looking / behind / no camera from frame timing |
 | `LensMountTest` | `LensMount`: undoing the camera's tilt, yaw and roll |
 | `ShotSolverTest` | `ShotSolver`: solved shots land in the CELL, range limits, muzzle offset |

@@ -40,8 +40,8 @@ public class FlywheelPIDFTuning extends OpMode {
     private int stepIndex = 1;
     private double volts = iamyou.FLYWHEEL_NOMINAL_VOLTS;
     private double peakError = 0.0;
-    private Staging staging;
-    /** B latches this on; it feeds only while the flywheel is in shootCommand's ready window. */
+    private StagingGate staging;
+    /** B latches this on; it feeds only while StagingGate reads the flywheel as ready. */
     private boolean feeding = false;
 
     @Override
@@ -52,7 +52,7 @@ public class FlywheelPIDFTuning extends OpMode {
         flywheel.setMode(DcMotor.RunMode.RUN_WITHOUT_ENCODER);
         flywheel.setZeroPowerBehavior(DcMotor.ZeroPowerBehavior.FLOAT);
         battery = hardwareMap.voltageSensor.iterator().hasNext() ? hardwareMap.voltageSensor.iterator().next() : null;
-        staging = new Staging(hardwareMap, iamyou.STAGING_NAME, iamyou.STAGING_REVERSED);
+        staging = new StagingGate(hardwareMap, iamyou.STAGING_NAME, iamyou.STAGING_REVERSED, flywheel);
         telemetry.addLine("Init complete. A = flywheel on/off.");
     }
 
@@ -100,7 +100,8 @@ public class FlywheelPIDFTuning extends OpMode {
         double velocity = flywheel.getVelocity();
         double power = pidf.update(wanted, velocity, volts, dt);
         flywheel.setPower(power);
-        staging.setPower(feeding && shootCommand.flywheelReady(velocity, wanted) ? 1.0 : 0.0);
+        staging.setFlywheelTarget(wanted);
+        staging.setPower(feeding ? 1.0 : 0.0);
         if (on) {
             peakError = Math.max(peakError, Math.abs(pidf.error()));
         }

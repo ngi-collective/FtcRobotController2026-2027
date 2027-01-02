@@ -21,13 +21,13 @@ import com.qualcomm.robotcore.hardware.DcMotorEx;
 import com.qualcomm.robotcore.hardware.DcMotorSimple;
 import com.qualcomm.robotcore.util.ElapsedTime;
 
-import org.firstinspires.ftc.teamcode.Staging;
+import org.firstinspires.ftc.teamcode.StagingGate;
 import org.firstinspires.ftc.teamcode.iamyou;
 import org.firstinspires.ftc.teamcode.shootCommand;
 
 /**
- * OpModes 1&ndash;3 of {@code Auto.md}. {@link Routine#FULL}: shoot the pre-loads, then the GARDEN
- * and the alliance-wall FLOWER one at a time, each followed by a shot and each only if it, a shot
+ * OpModes 1&ndash;3 and 6 of {@code Auto.md}. {@link Routine#FULL}: shoot the pre-loads, then the
+ * GARDEN and the alliance-wall FLOWER one at a time, each followed by a shot and each only if it, a shot
  * and the PARK still fit in the 30 s ({@link #fits}); then PARK.
  * {@link Routine#PRELOAD_AND_PARK}: shoot the pre-loads from where the robot was set down and
  * PARK; a Right start waits 15 s first. {@link Routine#PARK}: PARK at once, without shooting.
@@ -261,7 +261,7 @@ public abstract class AllianceAuto extends LinearOpMode {
     private Follower follower;
     private DcMotorEx flywheel;
     private DcMotorEx intake;
-    private Staging staging;
+    private StagingGate staging;
     private ElapsedTime sinceStart;
 
     private String step = "waiting for START";
@@ -502,13 +502,14 @@ public abstract class AllianceAuto extends LinearOpMode {
         // field initialisers.
         follower = Constants.createFollower(hardwareMap);
         flywheel = hardwareMap.get(DcMotorEx.class, iamyou.OUTTAKE_NAME);
-        staging = new Staging(hardwareMap, iamyou.STAGING_NAME, iamyou.STAGING_REVERSED);
         intake = hardwareMap.get(DcMotorEx.class, iamyou.INTAKE_NAME);
         // The same wiring the TeleOp drives, so +1 means the same thing in both: staging feeds the
         // flywheel, the flywheel launches, the intake pulls in. Left at FORWARD, staging ran away
         // from the flywheel through every shot.
         flywheel.setDirection(direction(iamyou.OUTTAKE_REVERSED));
         shootCommand.configure(flywheel);
+        staging = new StagingGate(hardwareMap, iamyou.STAGING_NAME, iamyou.STAGING_REVERSED,
+                flywheel);
         intake.setDirection(direction(iamyou.INTAKE_REVERSED));
         follower.setPose(start);
         follower.update();
