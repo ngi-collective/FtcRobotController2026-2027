@@ -2,7 +2,6 @@ package org.firstinspires.ftc.teamcode;
 
 import com.qualcomm.hardware.gobilda.GoBildaPinpointDriver;
 import com.qualcomm.robotcore.eventloop.opmode.LinearOpMode;
-import com.qualcomm.robotcore.hardware.CRServo;
 import com.qualcomm.robotcore.hardware.DcMotor;
 import com.qualcomm.robotcore.hardware.Gamepad;
 import org.firstinspires.ftc.robotcore.external.navigation.AngleUnit;
@@ -551,9 +550,9 @@ public class IamYouHeadlessTest {
     }
 
     private void awaitStagingPower(double expected) {
-        CRServo staging = hardware.get(CRServo.class, iamyou.STAGING_NAME);
-        await(() -> staging.getPower() == expected,
-                () -> "Staging never reached " + expected + "; it was " + staging.getPower());
+        await(() -> hardware.motor(iamyou.STAGING_NAME).getPower() == expected,
+                () -> "Staging never reached " + expected + "; it was "
+                        + hardware.motor(iamyou.STAGING_NAME).getPower());
     }
 
     private String currentWheelPowers() {
