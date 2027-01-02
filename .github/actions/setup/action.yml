@@ -1,0 +1,46 @@
+name: Set up build
+description: Toolchain, Android SDK and Gradle caches shared by every CI job
+
+inputs:
+  gradle-encryption-key:
+    description: >-
+      Encrypts the saved configuration cache. Empty on fork and Dependabot PRs, which then
+      configure from scratch.
+    required: false
+
+runs:
+  using: composite
+  steps:
+    # The Android SDK packages (~500MB) are installed *into* the mise tool
+    # directory by `mise run setup-sdk`, so they are cached separately from the
+    # tool install that mise-action manages. Restoring before mise-action runs
+    # lets both see an already-populated directory.
+    - name: Cache Android SDK packages
+      id: android-sdk
+      uses: actions/cache@v6
+      with:
+        path: ~/.local/share/mise/installs/android-sdk
+        key: android-sdk-${{ runner.os }}-${{ hashFiles('mise.toml', 'build.common.gradle') }}
+
+    - name: Install toolchain
+      uses: jdx/mise-action@v5.8.0
+
+    # The cache key covers everything that decides which packages are needed, so
+    # a hit has them all; verify-toolchain below still checks.
+    - name: Install Android SDK packages
+      if: steps.android-sdk.outputs.cache-hit != 'true'
+      shell: bash
+      run: mise run setup-sdk
+
+    # Gradle build, dependency and configuration caches. Only master saves them.
+    - name: Set up Gradle
+      uses: gradle/actions/setup-gradle@v6
+      with:
+        cache-encryption-key: ${{ inputs.gradle-encryption-key }}
+
+    # Asserts the JDK and SDK can actually build this project. The Android
+    # Studio half of the check reports "skip" here: every IDE-side input
+    # (.gradle/, local.properties, .idea/) is gitignored and absent in CI.
+    - name: Verify toolchain
+      shell: bash
+      run: mise run verify-toolchain
